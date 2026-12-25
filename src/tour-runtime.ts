@@ -4,6 +4,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { RGBELoader } from 'three/addons/loaders/RGBELoader.js'
 import { EXRLoader } from 'three/addons/loaders/EXRLoader.js'
 import { RectAreaLightUniformsLib } from 'three/addons/lights/RectAreaLightUniformsLib.js'
+import { applyHiddenNodes } from './visibility'
 
 type TourData = {
   title:string
@@ -78,7 +79,7 @@ async function start(){
   try{
     await loadEnvironment()
     const loader=new GLTFLoader()
-    for(const model of data.models||[]){const gltf=await loader.parseAsync(decodeBase64(model.data),'');gltf.scene.name=model.name;gltf.scene.visible=model.visible;scene.add(gltf.scene)}
+    for(const model of data.models||[]){const gltf=await loader.parseAsync(decodeBase64(model.data),'');gltf.scene.name=model.name;gltf.scene.visible=model.visible;applyHiddenNodes(gltf.scene);scene.add(gltf.scene)}
     for(const hotspot of data.hotspots||[]){
       if(!hotspotLayer)continue
       const marker=document.createElement('button');marker.className='tour-hotspot';marker.type='button';marker.textContent=hotspot.title||'Info'
@@ -107,5 +108,5 @@ const pressed=new Set<string>()
 mobilePad.querySelectorAll<HTMLButtonElement>('button').forEach(button=>{const down=(event:Event)=>{event.preventDefault();pressed.add(button.dataset.dir||'')};const up=()=>pressed.delete(button.dataset.dir||'');button.addEventListener('pointerdown',down);button.addEventListener('pointerup',up);button.addEventListener('pointercancel',up);button.addEventListener('pointerleave',up)})
 const moveKeys=new Set<string>();window.addEventListener('keydown',event=>{if(['w','a','s','d','ArrowUp','ArrowLeft','ArrowDown','ArrowRight'].includes(event.key))moveKeys.add(event.key.toLowerCase())});window.addEventListener('keyup',event=>moveKeys.delete(event.key.toLowerCase()))
 let previousFrameTime=performance.now()
-renderer.setAnimationLoop(()=>{const now=performance.now();const delta=Math.min((now-previousFrameTime)/1000,.05);previousFrameTime=now;const speed=delta*Math.max(1,camera.position.distanceTo(controls.target)*.35);const forward=new THREE.Vector3();camera.getWorldDirection(forward);forward.y=0;forward.normalize();const right=new THREE.Vector3().crossVectors(forward,camera.up).normalize();if(pressed.has('up')||moveKeys.has('w')||moveKeys.has('arrowup'))camera.position.addScaledVector(forward,speed);if(pressed.has('down')||moveKeys.has('s')||moveKeys.has('arrowdown'))camera.position.addScaledVector(forward,-speed);if(pressed.has('left')||moveKeys.has('a')||moveKeys.has('arrowleft'))camera.position.addScaledVector(right,-speed);if(pressed.has('right')||moveKeys.has('d')||moveKeys.has('arrowright'))camera.position.addScaledVector(right,speed);controls.target.copy(camera.position).add(forward.multiplyScalar(camera.position.distanceTo(controls.target)));controls.update();for(const item of markers){item.vector.project(camera);const visible=item.vector.z>-1&&item.vector.z<1;item.marker.style.display=visible?'block':'none';item.marker.style.left=((item.vector.x*.5+.5)*window.innerWidth)+'px';item.marker.style.top=((-item.vector.y*.5+.5)*window.innerHeight)+'px'}renderer.render(scene,camera)})
+renderer.setAnimationLoop(()=>{const now=performance.now();const delta=Math.min((now-previousFrameTime)/1000,.05);previousFrameTime=now;const speed=delta*Math.max(1,camera.position.distanceTo(controls.target)*.35);const forward=new THREE.Vector3();camera.getWorldDirection(forward);forward.y=0;forward.normalize();const right=new THREE.Vector3().crossVectors(forward,camera.up).normalize();const move=new THREE.Vector3();if(pressed.has('up')||moveKeys.has('w')||moveKeys.has('arrowup'))move.addScaledVector(forward,speed);if(pressed.has('down')||moveKeys.has('s')||moveKeys.has('arrowdown'))move.addScaledVector(forward,-speed);if(pressed.has('left')||moveKeys.has('a')||moveKeys.has('arrowleft'))move.addScaledVector(right,-speed);if(pressed.has('right')||moveKeys.has('d')||moveKeys.has('arrowright'))move.addScaledVector(right,speed);camera.position.add(move);controls.target.add(move);controls.update();for(const item of markers){item.vector.project(camera);const visible=item.vector.z>-1&&item.vector.z<1;item.marker.style.display=visible?'block':'none';item.marker.style.left=((item.vector.x*.5+.5)*window.innerWidth)+'px';item.marker.style.top=((-item.vector.y*.5+.5)*window.innerHeight)+'px'}renderer.render(scene,camera)})
 void start()

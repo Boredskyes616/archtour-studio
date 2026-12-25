@@ -1,0 +1,155 @@
+import type * as THREE from 'three'
+import { Box, Camera, Component, Eye, FileUp, Globe, Lightbulb, Plus, Trash2, UserRound } from 'lucide-react'
+import { useEditor } from '../store'
+import { ColorField, IconButton, NumberField, Row, Section, Select, Slider, Toggle } from '../ui/controls'
+import { nodeName } from '../visibility'
+import MaterialInspector from './MaterialInspector'
+import { DEFAULT_PLAYER_START, type Culling, type DrawMode, type PlayerStart } from '../projectIO'
+import type { ColliderKind, LightKind, LightRecord, SceneItem, TourHotspot } from '../types'
+
+export const DRAW_MODES: ReadonlyArray<readonly [DrawMode, string]> = [['shaded','Shaded'],['wireframe','Wireframe'],['depth','Depth'],['normals','Normals']]
+export const LIGHT_KINDS: ReadonlyArray<readonly [LightKind, string]> = [['ambient','Ambient'],['hemisphere','Hemisphere'],['directional','Directional'],['point','Point'],['spot','Spot'],['rectArea','Area']]
+const COLLIDERS: ReadonlyArray<readonly [ColliderKind, string]> = [['box','Box'],['sphere','Sphere'],['capsule','Capsule'],['convexHull','Convex hull'],['trimesh','Triangle mesh']]
+const AXES = ['X','Y','Z'] as const
+
+export interface InspectorProps {
+  playerStart: PlayerStart
+  setPlayerStart: (update: (v: PlayerStart) => PlayerStart) => void
+  drawMode: DrawMode
+  setDrawMode: (mode: DrawMode) => void
+  culling: Culling
+  setCulling: (update: (v: Culling) => Culling) => void
+  onImportEnvironment: () => void
+  onUseViewAsStart: () => void
+  onLookThroughStart: () => void
+  onCreateHotspot: (item: SceneItem, node: THREE.Object3D) => void
+}
+
+function Header({ icon, title, kind }: { icon: React.ReactNode; title: string; kind: string }) {
+  return <div className="inspector-head">{icon}<strong title={title}>{title}</strong><span>{kind}</span></div>
+}
+
+function Vector({ label, values, step, precision, onChange }: { label: string; values: number[]; step?: number; precision?: number; onChange: (axis: 0|1|2, value: number) => void }) {
+  return <div className="vector">
+    <span className="row-label">{label}</span>
+    <div>{AXES.map((axis, i) => <NumberField key={axis} label={`${label} ${axis}`} prefix={axis} value={values[i]} step={step} precision={precision} onChange={v => onChange(i as 0|1|2, v)}/>)}</div>
+  </div>
+}
+
+function ObjectInspector({ item, node, onCreateHotspot }: { item: SceneItem; node: THREE.Object3D; onCreateHotspot: InspectorProps['onCreateHotspot'] }) {
+  const isRoot = node === item.object
+  const hotspots = useEditor(s => s.hotspots).filter(h => h.objectId === item.id)
+  const { setNodeTransform, toggleVisibility, toggleNodeVisibility, setCollider, updateHotspot, removeHotspot, beginEdit, endEdit } = useEditor.getState()
+  const r = node.rotation, deg = 180 / Math.PI
+  return <>
+    <Header icon={node.children.length ? <Component size={14}/> : <Box size={14}/>} title={isRoot ? item.name : nodeName(node)} kind={isRoot ? 'Model' : node.type}/>
+    <Section title="Transform">
+      <Vector label="Position" values={node.position.toArray()} onChange={(a, v) => setNodeTransform(node, 'position', a, v)}/>
+      <Vector label="Rotation" values={[r.x * deg, r.y * deg, r.z * deg]} step={1} precision={1} onChange={(a, v) => setNodeTransform(node, 'rotation', a, v)}/>
+      <Vector label="Scale" values={node.scale.toArray()} onChange={(a, v) => setNodeTransform(node, 'scale', a, v)}/>
+    </Section>
+    <Section title="Visibility">
+      <Toggle label="Visible" checked={isRoot ? item.visible : node.visible} onChange={() => isRoot ? toggleVisibility(item.id) : toggleNodeVisibility(node)}/>
+    </Section>
+    <MaterialInspector key={node.uuid} object={node}/>
+    {isRoot ? <>
+      <Section title="Collider" meta={item.collider?.enabled ? 'On' : 'Off'} defaultOpen={!!item.collider?.enabled}>
+        <Toggle label="Enable collider" checked={!!item.collider?.enabled} onChange={enabled => setCollider(item.id, item.collider?.kind ?? 'box', enabled)}/>
+        {item.collider?.enabled && <Row label="Shape"><Select label="Collider shape" value={item.collider.kind} options={COLLIDERS} onChange={kind => setCollider(item.id, kind, true)}/></Row>}
+        <p className="hint">Colliders are never generated automatically.</p>
+      </Section>
+      <Section key={hotspots.length ? "some" : "none"} title="Hotspots" meta={hotspots.length} defaultOpen={hotspots.length > 0}
+        action={<IconButton label="Add hotspot at object center" onClick={() => onCreateHotspot(item, node)}><Plus size={14}/></IconButton>}>
+        {!hotspots.length && <p className="hint">Visitor-facing info or link markers.</p>}
+        {hotspots.map(h => <div className="group" key={h.id} onFocus={beginEdit} onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) endEdit() }}>
+          <div className="group-head">
+            <input className="input" aria-label="Marker title" value={h.title} onChange={e => updateHotspot(h.id, { title: e.target.value })}/>
+            <IconButton label="Remove hotspot" onClick={() => { endEdit(); removeHotspot(h.id) }}><Trash2 size={13}/></IconButton>
+          </div>
+          <textarea className="input" aria-label="Description" rows={3} value={h.description} onChange={e => updateHotspot(h.id, { description: e.target.value })}/>
+          <Select<TourHotspot['action']> label="Hotspot action" value={h.action} options={[['info','Show information'],['url','Open external link']]} onChange={action => updateHotspot(h.id, { action })}/>
+          {h.action === 'url' && <input className="input" aria-label="Destination URL" type="url" placeholder="https://" value={h.url ?? ''} onChange={e => updateHotspot(h.id, { url: e.target.value })}/>}
+        </div>)}
+      </Section>
+    </> : <p className="hint pad">Colliders and hotspots are set on the whole model. <button type="button" className="link" onClick={() => useEditor.getState().select({ type: 'object', itemId: item.id, nodeId: null })}>Select {item.name}</button></p>}
+  </>
+}
+
+function LightInspector({ light }: { light: LightRecord }) {
+  const updateLight = useEditor(s => s.updateLight)
+  const set = (patch: Partial<LightRecord>) => updateLight(light.id, patch)
+  const positional = light.kind !== 'ambient' && light.kind !== 'hemisphere'
+  return <>
+    <Header icon={<Lightbulb size={14}/>} title={light.name} kind={LIGHT_KINDS.find(k => k[0] === light.kind)![1]}/>
+    <Section title="Light">
+      <ColorField label="Color" value={light.color} onChange={color => set({ color })}/>
+      <Slider label="Intensity" min={0} max={10} step={.1} value={light.intensity} format={v => v.toFixed(1)} onChange={intensity => set({ intensity })}/>
+      {(light.kind === 'point' || light.kind === 'spot') && <Row label="Distance"><NumberField label="Distance" prefix="↔" min={0} value={light.distance ?? 0} onChange={distance => set({ distance })}/></Row>}
+      {light.kind === 'spot' && <Slider label="Angle" min={1} max={90} step={1} value={(light.angle ?? Math.PI / 6) * 180 / Math.PI} format={v => `${Math.round(v)}°`} onChange={v => set({ angle: v * Math.PI / 180 })}/>}
+      {light.kind === 'rectArea' && <>
+        <Slider label="Width" min={.1} max={20} step={.1} value={light.width ?? 4} format={v => v.toFixed(1)} onChange={width => set({ width })}/>
+        <Slider label="Height" min={.1} max={20} step={.1} value={light.height ?? 3} format={v => v.toFixed(1)} onChange={height => set({ height })}/>
+      </>}
+      {['directional','point','spot'].includes(light.kind) && <Toggle label="Cast shadows" checked={light.castShadow} onChange={castShadow => set({ castShadow })}/>}
+    </Section>
+    {positional && <Section title="Transform">
+      <Vector label="Position" values={light.position} onChange={(axis, v) => set({ position: light.position.map((n, i) => i === axis ? v : n) as LightRecord['position'] })}/>
+    </Section>}
+  </>
+}
+
+function SpawnInspector({ playerStart, setPlayerStart, onUseViewAsStart, onLookThroughStart }: InspectorProps) {
+  return <>
+    <Header icon={<UserRound size={14}/>} title="Player start" kind="Spawn"/>
+    <Section title="Camera">
+      {(['position','target'] as const).map(key => <Vector key={key} label={key === 'position' ? 'Position' : 'Look at'} values={playerStart[key]}
+        onChange={(axis, value) => setPlayerStart(v => ({ ...v, [key]: v[key].map((n, i) => i === axis ? value : n) as PlayerStart['position'] }))}/>)}
+      <button type="button" className="btn block" onClick={onUseViewAsStart}><Camera size={13}/>Use current view</button>
+      <button type="button" className="btn block" onClick={onLookThroughStart}><Eye size={13}/>Look through</button>
+      <button type="button" className="btn block ghost" onClick={() => setPlayerStart(() => DEFAULT_PLAYER_START)}>Reset</button>
+      <p className="hint">Visitors begin here when the tour opens.</p>
+    </Section>
+  </>
+}
+
+function SceneInspector({ drawMode, setDrawMode, culling, setCulling, onImportEnvironment }: InspectorProps) {
+  const environment = useEditor(s => s.environment), setEnvironment = useEditor(s => s.setEnvironment)
+  return <>
+    <Header icon={<Globe size={14}/>} title="Scene settings" kind="Scene"/>
+    <Section title="Environment">
+      <button type="button" className="file-row" onClick={onImportEnvironment} data-tip="Import HDRI or EXR">
+        <FileUp size={14}/><span><strong>{environment.name}</strong><small>{environment.texture ? 'Environment map loaded' : 'Import .hdr or .exr'}</small></span>
+      </button>
+      <Toggle label="Show as background" checked={environment.backgroundVisible} onChange={backgroundVisible => setEnvironment({ backgroundVisible })}/>
+      <Slider label="Intensity" min={0} max={5} step={.1} value={environment.intensity} format={v => v.toFixed(1)} onChange={intensity => setEnvironment({ intensity })}/>
+      <Slider label="Rotation" min={0} max={360} step={1} value={environment.rotation} format={v => `${v}°`} onChange={rotation => setEnvironment({ rotation })}/>
+    </Section>
+    <Section title="Rendering">
+      <Row label="Draw mode"><Select label="Draw mode" value={drawMode} options={DRAW_MODES} onChange={setDrawMode}/></Row>
+    </Section>
+    <Section title="Depth & culling">
+      <Row label="Faces"><Select label="Face culling" value={culling.side} options={[['front','As authored'],['back','Back'],['double','Double-sided']]} onChange={side => setCulling(v => ({ ...v, side }))}/></Row>
+      <Toggle label="Frustum culling" checked={culling.frustum} onChange={frustum => setCulling(v => ({ ...v, frustum }))}/>
+      <Toggle label="Depth test" checked={culling.depthTest} onChange={depthTest => setCulling(v => ({ ...v, depthTest }))}/>
+      <Toggle label="Depth write" checked={culling.depthWrite} onChange={depthWrite => setCulling(v => ({ ...v, depthWrite }))}/>
+      <p className="hint">Applies to all imported models.</p>
+    </Section>
+  </>
+}
+
+export default function Inspector(props: InspectorProps) {
+  const selection = useEditor(s => s.selection), items = useEditor(s => s.items), lights = useEditor(s => s.lights)
+  useEditor(s => s.revision)
+  let body = <SceneInspector {...props}/>
+  if (selection?.type === 'spawn') body = <SpawnInspector {...props}/>
+  if (selection?.type === 'light') {
+    const light = lights.find(l => l.id === selection.id)
+    if (light) body = <LightInspector key={light.id} light={light}/>
+  }
+  if (selection?.type === 'object') {
+    const item = items.find(i => i.id === selection.itemId)
+    const node = item && (selection.nodeId ? item.object.getObjectByProperty('uuid', selection.nodeId) : item.object)
+    if (item && node) body = <ObjectInspector key={node.uuid} item={item} node={node} onCreateHotspot={props.onCreateHotspot}/>
+  }
+  return <aside className="panel right" aria-label="Inspector">{body}</aside>
+}
