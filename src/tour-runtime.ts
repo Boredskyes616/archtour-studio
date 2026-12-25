@@ -23,6 +23,8 @@ const loading=document.querySelector<HTMLElement>('#tour-loading')
 const hotspotLayer=document.querySelector<HTMLElement>('#tour-hotspots')
 const errorPanel=document.querySelector<HTMLElement>('#tour-error')
 if(!canvas) throw new Error('Tour canvas is missing')
+canvas.tabIndex=0
+canvas.style.outline='none'
 const renderer=new THREE.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'})
 renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2))
 renderer.setSize(window.innerWidth,window.innerHeight,false)
@@ -219,13 +221,14 @@ mobilePad.querySelectorAll<HTMLButtonElement>('button').forEach(button=>{
 const moveKeys=new Set<string>()
 window.addEventListener('keydown',event=>{
   const key=event.key.toLowerCase()
-  if(['w','a','s','d','arrowup','arrowleft','arrowdown','arrowright'].includes(key))moveKeys.add(key)
+  if(['w','a','s','d','arrowup','arrowleft','arrowdown','arrowright'].includes(key)){event.preventDefault();moveKeys.add(key)}
 })
 window.addEventListener('keyup',event=>moveKeys.delete(event.key.toLowerCase()))
 window.addEventListener('blur',()=>{moveKeys.clear();pressed.clear();controls.dragging=false})
 window.addEventListener('beforeunload',()=>{physicsWorld?.free()})
 canvas.addEventListener('pointerdown',event=>{
   if(event.button!==0)return
+  canvas.focus()
   controls.dragging=true;controls.lastX=event.clientX;controls.lastY=event.clientY
   canvas.setPointerCapture(event.pointerId)
 })
