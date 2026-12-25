@@ -203,9 +203,9 @@ export default function App() {
         nextEnvironment.texture.colorSpace = THREE.LinearSRGBColorSpace
       }
       replaceProject(loaded,project.lights,nextEnvironment,project.hotspots ?? [])
-      if (project.playerStart) setPlayerStart(project.playerStart)
-      if (project.renderSettings?.drawMode) setDrawMode(project.renderSettings.drawMode)
-      if (project.renderSettings?.culling) setCulling(project.renderSettings.culling)
+      setPlayerStart(project.playerStart ?? {position:[8,6,10],target:[0,1,0]})
+      setDrawMode(project.renderSettings?.drawMode ?? 'shaded')
+      setCulling(project.renderSettings?.culling ?? {frustum:true,side:'front',depthTest:true,depthWrite:true})
       setStatus(`Opened ${file.name}`)
     } catch (error) {
       console.error(error)
