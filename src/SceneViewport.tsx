@@ -326,16 +326,10 @@ function FirstPersonControls({ camera, enabled, feet }: { camera: THREE.Perspect
   const { gl } = useThree()
   const keys = useRef(new Set<string>())
   const dragging = useRef(false)
+  const lastPointer = useRef({ x:0, y:0 })
   const yaw = useRef(0)
   const pitch = useRef(0)
   const offset = useRef(new THREE.Vector3())
-
-  useEffect(() => {
-    const direction = new THREE.Vector3()
-    camera.getWorldDirection(direction)
-    yaw.current = Math.atan2(-direction.x, -direction.z)
-    pitch.current = Math.asin(THREE.MathUtils.clamp(direction.y, -1, 1))
-  }, [camera])
 
   useEffect(() => {
     if (!enabled) {
@@ -343,45 +337,65 @@ function FirstPersonControls({ camera, enabled, feet }: { camera: THREE.Perspect
       dragging.current = false
       return
     }
+
+    // Start from the camera's current view every time first-person mode is entered.
+    const direction = new THREE.Vector3()
+    camera.getWorldDirection(direction)
+    yaw.current = Math.atan2(-direction.x, -direction.z)
+    pitch.current = Math.asin(THREE.MathUtils.clamp(direction.y, -1, 1))
+    offset.current.set(0, 0, 0)
+
     const element = gl.domElement
+    const movementKeys = new Set(['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright'])
     const onKeyDown = (event: KeyboardEvent) => {
       const key = event.key.toLowerCase()
-      if (!['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright'].includes(key)) return
+      if (!movementKeys.has(key)) return
       if ((event.target as HTMLElement | null)?.closest('input,textarea,select,[contenteditable="true"]')) return
       event.preventDefault()
       keys.current.add(key)
     }
     const onKeyUp = (event: KeyboardEvent) => keys.current.delete(event.key.toLowerCase())
-    const onBlur = () => keys.current.clear()
+    const onBlur = () => {
+      keys.current.clear()
+      dragging.current = false
+    }
     const onPointerDown = (event: PointerEvent) => {
       if (event.button !== 0) return
+      // Only begin looking when the user starts dragging on the actual 3D canvas.
       dragging.current = true
-      element.setPointerCapture(event.pointerId)
+      lastPointer.current = { x:event.clientX, y:event.clientY }
+      event.preventDefault()
     }
     const onPointerMove = (event: PointerEvent) => {
       if (!dragging.current) return
-      yaw.current -= event.movementX * 0.0028
-      pitch.current = THREE.MathUtils.clamp(pitch.current - event.movementY * 0.0028, -1.48, 1.48)
+      const dx = event.clientX - lastPointer.current.x
+      const dy = event.clientY - lastPointer.current.y
+      lastPointer.current = { x:event.clientX, y:event.clientY }
+      yaw.current -= dx * 0.0028
+      pitch.current = THREE.MathUtils.clamp(pitch.current - dy * 0.0028, -1.48, 1.48)
     }
     const onPointerUp = () => { dragging.current = false }
-    window.addEventListener('keydown', onKeyDown)
-    window.addEventListener('keyup', onKeyUp)
+
+    window.addEventListener('keydown', onKeyDown, true)
+    window.addEventListener('keyup', onKeyUp, true)
     window.addEventListener('blur', onBlur)
     element.addEventListener('pointerdown', onPointerDown)
-    element.addEventListener('pointermove', onPointerMove)
-    element.addEventListener('pointerup', onPointerUp)
-    element.addEventListener('pointercancel', onPointerUp)
+    window.addEventListener('pointermove', onPointerMove)
+    window.addEventListener('pointerup', onPointerUp)
+    window.addEventListener('pointercancel', onPointerUp)
+
     return () => {
-      window.removeEventListener('keydown', onKeyDown)
-      window.removeEventListener('keyup', onKeyUp)
+      window.removeEventListener('keydown', onKeyDown, true)
+      window.removeEventListener('keyup', onKeyUp, true)
       window.removeEventListener('blur', onBlur)
       element.removeEventListener('pointerdown', onPointerDown)
-      element.removeEventListener('pointermove', onPointerMove)
-      element.removeEventListener('pointerup', onPointerUp)
-      element.removeEventListener('pointercancel', onPointerUp)
+      window.removeEventListener('pointermove', onPointerMove)
+      window.removeEventListener('pointerup', onPointerUp)
+      window.removeEventListener('pointercancel', onPointerUp)
       keys.current.clear()
+      dragging.current = false
     }
-  }, [enabled, gl])
+  }, [camera, enabled, gl])
 
   useFrame((_, delta) => {
     if (!enabled) return
@@ -400,7 +414,6 @@ function FirstPersonControls({ camera, enabled, feet }: { camera: THREE.Perspect
   })
   return null
 }
-
 function SceneContents({tool,snap,drawMode,culling,showGrid,showAxes,playerStart,spawn,showPlayer,cameraMode,setPlayerStart,onReady}: ViewportProps) {
   const items = useEditor(s => s.items), lights = useEditor(s => s.lights)
   const colliderEntries = collectColliderEntries(items)

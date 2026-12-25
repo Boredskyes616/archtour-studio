@@ -221,8 +221,12 @@ export default function App() {
           <Menu label={`Draw mode: ${DRAW_MODES.find(m => m[0]===drawMode)![1]}`} entries={DRAW_MODES.map(([id,label]): MenuEntry => ({ label, checked:drawMode===id, onSelect:() => setDrawMode(id) }))}><Layers size={15}/></Menu>
           <Menu label="Camera views" entries={VIEWS.map(([id,label,key]): MenuEntry => ({ label, shortcut:key || undefined, icon:id==='frame' ? <Focus size={13}/> : id==='spawn' ? <MapPin size={13}/> : <Camera size={13}/>, onSelect:() => view(id) }))}><Camera size={15}/></Menu>
           <span className="sep"/>
-          <IconButton label="Orbit / free-fly camera" active={cameraMode==='editor'} onClick={() => setCameraMode('editor')}><img src="https://www.svgrepo.com/show/473087/camera-rotate.svg" alt="" aria-hidden="true" draggable={false} className="mode-icon"/></IconButton>
-          <IconButton label="First-person camera" active={cameraMode==='preview'} onClick={() => setCameraMode('preview')}><img src="https://www.svgrepo.com/show/182700/view-eye.svg" alt="" aria-hidden="true" draggable={false} className="mode-icon"/></IconButton>
+          <IconButton label="Orbit / free-fly camera" active={cameraMode==='editor'} onClick={() => setCameraMode('editor')}>
+            <svg className="mode-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4.5 8.5A8 8 0 0 1 18 5l1.5 1.5M19.5 4v2.5H17M19.5 15.5A8 8 0 0 1 6 19l-1.5-1.5M4.5 20v-2.5H7" /><circle cx="12" cy="12" r="3.1" /></svg>
+          </IconButton>
+          <IconButton label="First-person camera" active={cameraMode==='preview'} onClick={() => setCameraMode('preview')}>
+            <svg className="mode-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M2.5 12s3.4-6 9.5-6 9.5 6 9.5 6-3.4 6-9.5 6-9.5-6-9.5-6Z" /><circle cx="12" cy="12" r="2.8" /><circle cx="12" cy="12" r=".8" /></svg>
+          </IconButton>
         </div>
         <div className="status" role="status" aria-live="polite"><span className={busy ? 'pulse' : ''}>{status}</span></div>
         <div className="counts">{itemCount} {itemCount===1?'model':'models'} · {lightCount} {lightCount===1?'light':'lights'}{selectionType === 'object' && ' · Double-click to select a mesh'}</div>

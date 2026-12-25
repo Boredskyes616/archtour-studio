@@ -200,4 +200,4 @@ input[type=range]::-moz-range-thumb { width: 10px; height: 10px; border: 0; bord
 
 
 /* Camera mode controls use local sizing with SVG Repo source artwork. */
-.dock .mode-icon{display:block;width:16px;height:16px;object-fit:contain;filter:invert(1);pointer-events:none}
+.dock .mode-icon{display:block;width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
