@@ -141,8 +141,18 @@ async function startWalking(colliders:ColliderEntry[]){
   const savedPosition=data.playerStart?.capsulePosition??data.playerStart?.position??[8,6,10]
   const savedFeet:[number,number,number]=[savedPosition[0],savedPosition[1]-PLAYER.eyeHeight,savedPosition[2]]
   const spawn=count?resolveSpawn(world,count,savedPosition):{status:'no-colliders' as const,feet:null}
-  const feet=spawn.feet??savedFeet
   canvas!.dataset.spawn=spawn.status
+  if(!spawn.feet){
+    // Do not create a gravity-driven player in an empty or invalid physics world.
+    // Keep the orbit camera available until a valid floor collider is present.
+    world.free()
+    controls.enabled=true
+    activeCamera=thirdPersonCamera
+    canvas!.dataset.mode='orbit'
+    canvas!.style.touchAction=''
+    return false
+  }
+  const feet=spawn.feet
   player=createPlayer(world,feet)
   currentFeet.fromArray(feet);previousFeet.copy(currentFeet)
   const look=new THREE.Vector3(...initialCameraTarget).sub(new THREE.Vector3(...initialCameraPosition))
