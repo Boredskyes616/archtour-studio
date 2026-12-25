@@ -10,7 +10,7 @@ import { applyCulling } from './culling'
 import { normalizeOpaqueBlendMaterials } from './gltf'
 import { createNormalizedDepthMaterial, updateNormalizedDepthMaterial } from './depth'
 import { buildWorld, colliderShape, collectColliderEntries, createPlayer, resolveSpawn, type ColliderEntry } from './physics'
-import { PLAYER } from './player'
+import { PLAYER, normalizePlayerDimensions, playerEyeHeight } from './player'
 import PlayerCapsule from './components/PlayerCapsule'
 import type { EditorSpawn } from './usePlayerSpawn'
 import type { Culling, DrawMode, PlayerStart } from './projectIO'
@@ -323,7 +323,7 @@ interface ViewportProps {
   onRendererReady: (renderer: THREE.WebGLRenderer) => void
   onReady: (api: ViewportApi) => void
 }
-function FirstPersonControls({ camera, enabled, playerObject, playerStart, setPlayerStart, colliderEntries, spawn }: {
+function FirstPersonControls({ camera, enabled, playerObject, playerStart, setPlayerStart, colliderEntries, spawn, dimensions, eyeHeight }: {
   camera: THREE.PerspectiveCamera
   enabled: boolean
   playerObject: THREE.Group | null
@@ -331,6 +331,8 @@ function FirstPersonControls({ camera, enabled, playerObject, playerStart, setPl
   setPlayerStart: ViewportProps['setPlayerStart']
   colliderEntries: ColliderEntry[]
   spawn: EditorSpawn | null
+  dimensions: ReturnType<typeof normalizePlayerDimensions>
+  eyeHeight: number
 }) {
   const { gl } = useThree()
   const keys = useRef(new Set<string>())
@@ -356,7 +358,7 @@ function FirstPersonControls({ camera, enabled, playerObject, playerStart, setPl
     editing.current = false
     if (playerObject) {
       const feet = playerObject.position
-      const cameraPosition: [number,number,number] = [feet.x, feet.y + PLAYER.eyeHeight, feet.z]
+      const cameraPosition: [number,number,number] = [feet.x, feet.y + eyeHeight, feet.z]
       const direction = new THREE.Vector3(0,0,-1).applyQuaternion(camera.quaternion)
       const target = new THREE.Vector3(...cameraPosition).add(direction).toArray() as [number,number,number]
       const currentStart = playerStartRef.current
@@ -424,12 +426,12 @@ function FirstPersonControls({ camera, enabled, playerObject, playerStart, setPl
       const built = buildWorld(colliderEntries)
       physicsWorld.current = built.world
       const saved = playerStartRef.current.capsulePosition ?? playerStartRef.current.position
-      const fallbackFeet: [number,number,number] = [saved[0], saved[1] - PLAYER.eyeHeight, saved[2]]
+      const fallbackFeet: [number,number,number] = [saved[0], saved[1] - eyeHeight, saved[2]]
       // Resolve against the exact world used by the controller. Never start a gravity-driven
       // capsule unless that world contains a usable floor beneath the configured spawn.
-      const resolved = resolveSpawn(built.world, built.count, saved)
+      const resolved = resolveSpawn(built.world, built.count, saved, dimensions)
       const feet = resolved.feet ?? spawnRef.current?.feet ?? fallbackFeet
-      physicsPlayer.current = resolved.status === 'walk' ? createPlayer(built.world, feet) : null
+      physicsPlayer.current = resolved.status === 'walk' ? createPlayer(built.world, feet, dimensions) : null
       playerObject.position.fromArray(feet)
       camera.position.set(feet[0], feet[1] + PLAYER.eyeHeight, feet[2])
       accumulator.current = 0
@@ -443,7 +445,7 @@ function FirstPersonControls({ camera, enabled, playerObject, playerStart, setPl
       physicsWorld.current?.free(); physicsWorld.current = null
       finishInteraction()
     }
-  }, [camera, enabled, gl, playerObject, colliderEntries])
+  }, [camera, enabled, gl, playerObject, colliderEntries, dimensions.width, dimensions.height, eyeHeight])
   useFrame((_, delta) => {
     if (!enabled || !playerObject) return
     const pressed = keys.current
@@ -472,7 +474,7 @@ function FirstPersonControls({ camera, enabled, playerObject, playerStart, setPl
       jumpQueued.current = false
     }
     const feet = playerObject.position
-    camera.position.set(feet.x, feet.y + PLAYER.eyeHeight, feet.z)
+    camera.position.set(feet.x, feet.y + eyeHeight, feet.z)
     camera.rotation.order = 'YXZ'
     camera.rotation.set(pitch.current, yaw.current, 0)
   })
@@ -509,10 +511,12 @@ function SceneContents({tool,snap,drawMode,culling,showGrid,showAxes,playerStart
   const thirdPersonCamera = roles.thirdPerson === 'camera-a' ? cameraA : secondCamera
   const [playerCapsuleObject, setPlayerCapsuleObject] = useState<THREE.Group | null>(null)
   const orbitControlsRef = useRef<any>(null)
+  const dimensions = useMemo(() => normalizePlayerDimensions({width:playerStart.capsuleWidth,height:playerStart.capsuleHeight}), [playerStart.capsuleWidth, playerStart.capsuleHeight])
+  const eyeHeight = playerEyeHeight(dimensions)
   const capsuleProbe = playerStart.capsulePosition ?? playerStart.position
   const playerFeet = useMemo<[number, number, number]>(
-    () => spawn?.feet ?? [capsuleProbe[0], capsuleProbe[1] - PLAYER.eyeHeight, capsuleProbe[2]],
-    [spawn?.feet, capsuleProbe]
+    () => spawn?.feet ?? [capsuleProbe[0], capsuleProbe[1] - eyeHeight, capsuleProbe[2]],
+    [spawn?.feet, capsuleProbe, eyeHeight]
   )
   useEffect(() => {
     const active = cameraMode === 'preview' ? firstPersonCamera : thirdPersonCamera
@@ -528,14 +532,14 @@ function SceneContents({tool,snap,drawMode,culling,showGrid,showAxes,playerStart
     <Suspense fallback={null}>{lights.map(light => <LightObject key={light.id} light={light}/>)}</Suspense>
     {lights.map(light => <LightHandle key={light.id} light={light} tool={tool} snap={snap}/>)}
     <SpawnMarker playerStart={playerStart}/>
-    <PlayerCapsule feet={playerFeet} preservePosition={cameraMode === 'preview'} visible={showPlayer || selection?.type === 'spawn'} onObjectReady={setPlayerCapsuleObject}/>
+    <PlayerCapsule feet={playerFeet} dimensions={dimensions} preservePosition={cameraMode === 'preview'} visible={showPlayer || selection?.type === 'spawn'} onObjectReady={setPlayerCapsuleObject}/>
     {selection?.type === 'spawn' && playerCapsuleObject && tool !== 'select' && <TransformControls
       object={playerCapsuleObject} mode="translate" size={.9}
       translationSnap={snap ? .25 : undefined}
       onMouseDown={() => useEditor.getState().beginEdit()}
       onMouseUp={() => {
         const feet = playerCapsuleObject.position
-        setPlayerStart(value => ({ ...value, capsulePosition: [feet.x, feet.y + PLAYER.eyeHeight, feet.z] }))
+        setPlayerStart(value => ({ ...value, capsulePosition: [feet.x, feet.y + eyeHeight, feet.z] }))
         useEditor.getState().endEdit()
       }}
     />}
@@ -546,7 +550,7 @@ function SceneContents({tool,snap,drawMode,culling,showGrid,showAxes,playerStart
     <Physics gravity={[0,-PLAYER.gravity,0]} debug={colliderEntries.length>0}>{colliderEntries.map((entry,index)=><ColliderBody key={`${entry.root.uuid}:${index}`} entry={entry}/>)}</Physics>
     {node && <SelectionBounds object={node}/>}
     {node && node.parent && tool !== 'select' && <TransformControls key={node.uuid} object={node} mode={tool} size={.85} translationSnap={snap?0.25:undefined} rotationSnap={snap?Math.PI/12:undefined} scaleSnap={snap?0.1:undefined} onMouseDown={beginEdit} onMouseUp={endEdit}/>}
-    <FirstPersonControls camera={firstPersonCamera} enabled={cameraMode === 'preview'} playerObject={playerCapsuleObject} playerStart={playerStart} setPlayerStart={setPlayerStart} colliderEntries={colliderEntries} spawn={spawn}/>
+    <FirstPersonControls camera={firstPersonCamera} enabled={cameraMode === 'preview'} playerObject={playerCapsuleObject} playerStart={playerStart} setPlayerStart={setPlayerStart} colliderEntries={colliderEntries} spawn={spawn} dimensions={dimensions} eyeHeight={eyeHeight}/>
     <OrbitControls ref={orbitControlsRef} makeDefault camera={thirdPersonCamera} enabled={cameraMode === 'editor'} enableRotate enableZoom enablePan/>
     <CameraRig onReady={onReady} playerStart={playerStart} camera={thirdPersonCamera} controlsRef={orbitControlsRef} setPlayerStart={setPlayerStart}/>
     <GizmoHelper alignment="bottom-right" margin={[52,56]}>
