@@ -179,11 +179,12 @@ export async function saveProjectArchive(
   renderSettings: { drawMode: DrawMode; culling: Culling },
   options: { handle?: ProjectFileHandle | null; saveAs?: boolean } = {},
 ): Promise<{ handle: ProjectFileHandle | null; fileName: string }> {
+  const fileName = projectFileName(scene.name)
   const pickerWindow = window as SavePickerWindow
   let handle = options.saveAs ? null : options.handle ?? null
 
-  // Chromium's File System Access API lets us overwrite the same file reliably.
-  // Without it, retain the browser download fallback (which cannot guarantee overwrite).
+  // Choose or reauthorize the destination before lengthy GLB serialization,
+  // while the Save / Save As click still carries browser user activation.
   if (!handle && pickerWindow.showSaveFilePicker) {
     handle = await pickerWindow.showSaveFilePicker({
       suggestedName:fileName,
@@ -191,15 +192,14 @@ export async function saveProjectArchive(
       excludeAcceptAllOption:true,
     })
   }
-  if (!handle) {
-    if (options.saveAs) await persistProjectHandle(null)
-    downloadBlob(bytes,fileName)
-    return {handle:null,fileName}
+  if (handle) {
+    let permission = await handle.queryPermission({mode:'readwrite'})
+    if (permission !== 'granted') permission = await handle.requestPermission({mode:'readwrite'})
+    if (permission !== 'granted') throw new Error('Write permission was not granted. Use Save As to choose the project file again.')
+  } else if (options.saveAs) {
+    await persistProjectHandle(null)
   }
 
-  let permission = await handle.queryPermission({mode:'readwrite'})
-  if (permission !== 'granted') permission = await handle.requestPermission({mode:'readwrite'})
-  if (permission !== 'granted') throw new Error('Write permission was not granted. Use Save As to choose the project file again.')
   const { name, items, lights, environment, hotspots, playerStart } = scene
   const files: Record<string, Uint8Array> = {}
   const objects = await Promise.all(items.map(async item => {
@@ -217,8 +217,14 @@ export async function saveProjectArchive(
     files[project.environment.assetPath] = environment.sourceData
   }
   files['project.json'] = strToU8(JSON.stringify(project,null,2))
-  const fileName = projectFileName(name)
   const bytes = zipSync(files,{level:6})
+
+  if (!handle) {
+    // Browser fallback: downloads cannot be programmatically overwritten.
+    downloadBlob(bytes,fileName)
+    return {handle:null,fileName}
+  }
+
   const writable = await handle.createWritable()
   try {
     await writable.write(bytes)
