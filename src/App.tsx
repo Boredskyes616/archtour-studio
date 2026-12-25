@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import * as THREE from 'three'
-import { Axis3d, Box, Camera, Download, FileUp, Focus, FolderOpen, Grid3x3, Keyboard, Layers, Lightbulb, Magnet, MapPin, MousePointer2, Move3d, PanelLeft, Play, Plus, Redo2, Rotate3d, Save, Scaling, Settings2, Sun, Undo2 } from 'lucide-react'
-import SceneViewport, { type CameraView, type Tool, type ViewportApi } from './SceneViewport'
+import { Axis3d, Box, Camera, Download, Eye, FileUp, Focus, FolderOpen, Grid3x3, Keyboard, Layers, Lightbulb, Magnet, MapPin, MousePointer2, Move3d, PanelLeft, Play, Plus, Redo2, Rotate3d, Save, Scaling, Settings2, Sun, Undo2 } from 'lucide-react'
+import SceneViewport, { type CameraView, type Tool, type ViewportApi, type ViewportCameraMode } from './SceneViewport'
 import HierarchyPanel from './components/HierarchyPanel'
 import { usePlayerSpawn } from './usePlayerSpawn'
 import Inspector, { DRAW_MODES, LIGHT_KINDS } from './components/Inspector'
@@ -30,6 +30,7 @@ export default function App() {
   const [showGrid,setShowGrid] = useState(true)
   const [showAxes,setShowAxes] = useState(false)
   const [showPlayer,setShowPlayer] = useState(true)
+  const [cameraMode,setCameraMode] = useState<ViewportCameraMode>('editor')
   const [status,setStatus] = useState('Ready')
   const [busy,setBusy] = useState(false)
   const [playerStart,setPlayerStart] = useState<PlayerStart>(DEFAULT_PLAYER_START)
@@ -198,7 +199,7 @@ export default function App() {
       <section className="stage" aria-label="3D viewport"
         onDragOver={e => { if (e.dataTransfer.types.includes('Files')) e.preventDefault() }}
         onDrop={e => { e.preventDefault(); const files = e.dataTransfer.files; if (files.length && Array.from(files).every(f => /\.(glb|gltf)$/i.test(f.name))) void importModels(files) }}>
-        <SceneViewport tool={tool} snap={snap} drawMode={drawMode} culling={culling} showGrid={showGrid} showAxes={showAxes} playerStart={playerStart} spawn={spawn} showPlayer={showPlayer} setPlayerStart={setPlayerStart} onRendererReady={setRenderer} onReady={onViewportReady}/>
+        <SceneViewport tool={tool} snap={snap} drawMode={drawMode} culling={culling} showGrid={showGrid} showAxes={showAxes} playerStart={playerStart} spawn={spawn} showPlayer={showPlayer} cameraMode={cameraMode} setCameraMode={setCameraMode} setPlayerStart={setPlayerStart} onRendererReady={setRenderer} onReady={onViewportReady}/>
         <div className="dock" role="toolbar" aria-label="Viewport tools">
           <Menu label="Add to scene" entries={addEntries}><Plus size={16}/></Menu>
           <span className="sep"/>
@@ -207,6 +208,9 @@ export default function App() {
           <span className="sep"/>
           <Menu label={`Draw mode: ${DRAW_MODES.find(m => m[0]===drawMode)![1]}`} entries={DRAW_MODES.map(([id,label]): MenuEntry => ({ label, checked:drawMode===id, onSelect:() => setDrawMode(id) }))}><Layers size={15}/></Menu>
           <Menu label="Camera views" entries={VIEWS.map(([id,label,key]): MenuEntry => ({ label, shortcut:key || undefined, icon:id==='frame' ? <Focus size={13}/> : id==='spawn' ? <MapPin size={13}/> : <Camera size={13}/>, onSelect:() => view(id) }))}><Camera size={15}/></Menu>
+          <span className="sep"/>
+          <IconButton label="Editor: free-fly / orbit camera" active={cameraMode==='editor'} onClick={() => setCameraMode('editor')}><Camera size={15}/></IconButton>
+          <IconButton label="Preview: first-person camera" active={cameraMode==='preview'} onClick={() => setCameraMode('preview')}><Eye size={15}/></IconButton>
         </div>
         <div className="status" role="status" aria-live="polite"><span className={busy ? 'pulse' : ''}>{status}</span></div>
         <div className="counts">{itemCount} {itemCount===1?'model':'models'} · {lightCount} {lightCount===1?'light':'lights'}{selectionType === 'object' && ' · Double-click to select a mesh'}</div>
