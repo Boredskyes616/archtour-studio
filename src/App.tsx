@@ -10,7 +10,7 @@ import { IconButton } from './ui/controls'
 import Menu, { type MenuEntry } from './ui/Menu'
 import Tooltips from './ui/Tooltips'
 import { usePanelWidth } from './ui/usePanelWidth'
-import { DEFAULT_CULLING, DEFAULT_PLAYER_START, DEFAULT_PROJECT_NAME, buildTourHtml, exportTourZip, importEnvironmentFile, importModel, openProjectArchive, saveProjectArchive, type Culling, type DrawMode, type PlayerStart, type SceneData } from './projectIO'
+import { DEFAULT_CULLING, DEFAULT_PROJECT_NAME, buildTourHtml, exportTourZip, importEnvironmentFile, importModel, openProjectArchive, saveProjectArchive, type Culling, type DrawMode, type SceneData } from './projectIO'
 import { useEditor } from './store'
 import type { LightKind, SceneItem } from './types'
 
