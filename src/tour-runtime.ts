@@ -7,6 +7,7 @@ import { RectAreaLightUniformsLib } from 'three/addons/lights/RectAreaLightUnifo
 
 type TourData = {
   title:string
+  playerStart?:{position:[number,number,number];target:[number,number,number]}
   models:Array<{name:string;visible:boolean;data:string}>
   lights:Array<{kind:string;color:string;intensity:number;position:[number,number,number];distance?:number;angle?:number;width?:number;height?:number}>
   hotspots?:Array<{id:string;title:string;description:string;action:'info'|'url';url?:string;position:[number,number,number]}>
@@ -20,17 +21,17 @@ const errorPanel=document.querySelector<HTMLElement>('#tour-error')
 if(!canvas) throw new Error('Tour canvas is missing')
 const renderer=new THREE.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'})
 renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2))
-renderer.setSize(window.innerWidth,window.innerHeight)
+renderer.setSize(window.innerWidth,window.innerHeight,false)
 renderer.outputColorSpace=THREE.SRGBColorSpace
 renderer.toneMapping=THREE.ACESFilmicToneMapping
 const scene=new THREE.Scene()
 scene.background=new THREE.Color('#24272b')
 const camera=new THREE.PerspectiveCamera(48,window.innerWidth/window.innerHeight,.05,5000)
-camera.position.set(8,6,10)
+camera.position.fromArray(data.playerStart?.position ?? [8,6,10])
 const controls=new OrbitControls(camera,renderer.domElement)
 controls.enableDamping=true
 controls.dampingFactor=.06
-controls.target.set(0,1,0)
+controls.target.fromArray(data.playerStart?.target ?? [0,1,0])
 RectAreaLightUniformsLib.init()
 for(const light of data.lights||[]){
   let object:THREE.Light
@@ -87,9 +88,7 @@ async function start(){
     const bounds=new THREE.Box3().setFromObject(scene)
     if(!bounds.isEmpty()){
       const center=bounds.getCenter(new THREE.Vector3()),size=bounds.getSize(new THREE.Vector3())
-      controls.target.copy(center)
-      const distance=Math.max(size.x,size.y,size.z)*1.45
-      camera.position.set(center.x+distance,center.y+distance*.65,center.z+distance)
+      if (!data.playerStart) { controls.target.copy(center); const distance=Math.max(size.x,size.y,size.z)*1.45; camera.position.set(center.x+distance,center.y+distance*.65,center.z+distance) }
       camera.near=Math.max(.01,distance/1000);camera.far=Math.max(1000,distance*20);camera.updateProjectionMatrix()
     }
   }catch(error){
@@ -97,7 +96,11 @@ async function start(){
     if(errorPanel){errorPanel.hidden=false;errorPanel.textContent=error instanceof Error?error.message:'The tour could not be loaded.'}
   }
 }
-const resize=()=>{camera.aspect=window.innerWidth/window.innerHeight;camera.updateProjectionMatrix();renderer.setSize(window.innerWidth,window.innerHeight)}
+const resize=()=>{const width=canvas.clientWidth||window.innerWidth,height=canvas.clientHeight||window.innerHeight;camera.aspect=width/height;camera.updateProjectionMatrix();renderer.setSize(width,height,false)}
 window.addEventListener('resize',resize)
-renderer.setAnimationLoop(()=>{controls.update();for(const item of markers){item.vector.project(camera);const visible=item.vector.z>-1&&item.vector.z<1;item.marker.style.display=visible?'block':'none';item.marker.style.left=((item.vector.x*.5+.5)*window.innerWidth)+'px';item.marker.style.top=((-item.vector.y*.5+.5)*window.innerHeight)+'px'}renderer.render(scene,camera)})
+const mobilePad=document.createElement('div');mobilePad.id='tour-mobile-pad';mobilePad.innerHTML='<button data-dir="up" aria-label="Move forward">▲</button><div><button data-dir="left" aria-label="Move left">◀</button><button data-dir="down" aria-label="Move backward">▼</button><button data-dir="right" aria-label="Move right">▶</button></div>';document.body.append(mobilePad)
+const pressed=new Set<string>()
+mobilePad.querySelectorAll<HTMLButtonElement>('button').forEach(button=>{const down=(event:Event)=>{event.preventDefault();pressed.add(button.dataset.dir||'')};const up=()=>pressed.delete(button.dataset.dir||'');button.addEventListener('pointerdown',down);button.addEventListener('pointerup',up);button.addEventListener('pointercancel',up);button.addEventListener('pointerleave',up)})
+const moveKeys=new Set<string>();window.addEventListener('keydown',event=>{if(['w','a','s','d','ArrowUp','ArrowLeft','ArrowDown','ArrowRight'].includes(event.key))moveKeys.add(event.key.toLowerCase())});window.addEventListener('keyup',event=>moveKeys.delete(event.key.toLowerCase()))
+renderer.setAnimationLoop((_,delta=0)=>{const speed=Math.min(delta||.016,.05)*Math.max(1,camera.position.distanceTo(controls.target)*.35);const forward=new THREE.Vector3();camera.getWorldDirection(forward);forward.y=0;forward.normalize();const right=new THREE.Vector3().crossVectors(forward,camera.up).normalize();if(pressed.has('up')||moveKeys.has('w')||moveKeys.has('arrowup'))camera.position.addScaledVector(forward,speed);if(pressed.has('down')||moveKeys.has('s')||moveKeys.has('arrowdown'))camera.position.addScaledVector(forward,-speed);if(pressed.has('left')||moveKeys.has('a')||moveKeys.has('arrowleft'))camera.position.addScaledVector(right,-speed);if(pressed.has('right')||moveKeys.has('d')||moveKeys.has('arrowright'))camera.position.addScaledVector(right,speed);controls.target.copy(camera.position).add(forward.multiplyScalar(camera.position.distanceTo(controls.target)));controls.update();for(const item of markers){item.vector.project(camera);const visible=item.vector.z>-1&&item.vector.z<1;item.marker.style.display=visible?'block':'none';item.marker.style.left=((item.vector.x*.5+.5)*window.innerWidth)+'px';item.marker.style.top=((-item.vector.y*.5+.5)*window.innerHeight)+'px'}renderer.render(scene,camera)})
 void start()
