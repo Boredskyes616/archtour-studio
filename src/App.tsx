@@ -198,7 +198,7 @@ export default function App() {
       <section className="stage" aria-label="3D viewport"
         onDragOver={e => { if (e.dataTransfer.types.includes('Files')) e.preventDefault() }}
         onDrop={e => { e.preventDefault(); const files = e.dataTransfer.files; if (files.length && Array.from(files).every(f => /\.(glb|gltf)$/i.test(f.name))) void importModels(files) }}>
-        <SceneViewport tool={tool} snap={snap} drawMode={drawMode} culling={culling} showGrid={showGrid} showAxes={showAxes} playerStart={playerStart} spawn={spawn} showPlayer={showPlayer} onRendererReady={setRenderer} onReady={onViewportReady}/>
+        <SceneViewport tool={tool} snap={snap} drawMode={drawMode} culling={culling} showGrid={showGrid} showAxes={showAxes} playerStart={playerStart} spawn={spawn} showPlayer={showPlayer} setPlayerStart={setPlayerStart} onRendererReady={setRenderer} onReady={onViewportReady}/>
         <div className="dock" role="toolbar" aria-label="Viewport tools">
           <Menu label="Add to scene" entries={addEntries}><Plus size={16}/></Menu>
           <span className="sep"/>
