@@ -114,6 +114,9 @@ const restore = (snapshot: EditorSnapshot, currentItems: SceneItem[]) => {
 const differs = (before: EditorSnapshot, state: EditorState) => {
   const sameList = (a: number[], b: number[]) => a.length===b.length && a.every((v,i)=>Math.abs(v-b[i])<1e-6)
   if (before.items.length!==state.items.length || before.items.some((item,i)=>item.id!==state.items[i]?.id || before.itemNames.get(item.id)!==state.items[i]?.name)) return true
+  let currentNodeCount=0
+  for (const item of state.items) item.object.traverse(()=>currentNodeCount++)
+  if (currentNodeCount!==before.nodes.size) return true
   for (const [node, saved] of before.nodes) {
     const now = readNode(node)
     if (now.visible !== saved.visible || now.name!==saved.name || now.parent!==saved.parent || now.childIndex!==saved.childIndex || !sameList(now.position,saved.position) || !sameList(now.quaternion,saved.quaternion) || !sameList(now.scale,saved.scale)) return true
