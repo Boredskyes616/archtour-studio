@@ -179,25 +179,6 @@ export async function saveProjectArchive(
   renderSettings: { drawMode: DrawMode; culling: Culling },
   options: { handle?: ProjectFileHandle | null; saveAs?: boolean } = {},
 ): Promise<{ handle: ProjectFileHandle | null; fileName: string }> {
-  const { name, items, lights, environment, hotspots, playerStart } = scene
-  const files: Record<string, Uint8Array> = {}
-  const objects = await Promise.all(items.map(async item => {
-    const assetPath = `assets/models/${item.id}.glb`
-    files[assetPath] = await exportGLB(item)
-    return { id:item.id,name:item.name,visible:item.visible,collider:item.collider,assetPath }
-  }))
-  const project = {
-    format:'archtour-project',schemaVersion:3,name:name.trim() || DEFAULT_PROJECT_NAME,
-    objects,lights,hotspots,playerStart,renderSettings,
-    environment:{name:environment.name,backgroundVisible:environment.backgroundVisible,intensity:environment.intensity,rotation:environment.rotation,assetPath:null as string|null}
-  }
-  if (environment.sourceData) {
-    project.environment.assetPath = `assets/environments/${(environment.sourceFileName || 'environment.hdr').replace(/[^a-zA-Z0-9._-]/g,'_')}`
-    files[project.environment.assetPath] = environment.sourceData
-  }
-  files['project.json'] = strToU8(JSON.stringify(project,null,2))
-  const fileName = projectFileName(name)
-  const bytes = zipSync(files,{level:6})
   const pickerWindow = window as SavePickerWindow
   let handle = options.saveAs ? null : options.handle ?? null
 
@@ -219,6 +200,25 @@ export async function saveProjectArchive(
   let permission = await handle.queryPermission({mode:'readwrite'})
   if (permission !== 'granted') permission = await handle.requestPermission({mode:'readwrite'})
   if (permission !== 'granted') throw new Error('Write permission was not granted. Use Save As to choose the project file again.')
+  const { name, items, lights, environment, hotspots, playerStart } = scene
+  const files: Record<string, Uint8Array> = {}
+  const objects = await Promise.all(items.map(async item => {
+    const assetPath = `assets/models/${item.id}.glb`
+    files[assetPath] = await exportGLB(item)
+    return { id:item.id,name:item.name,visible:item.visible,collider:item.collider,assetPath }
+  }))
+  const project = {
+    format:'archtour-project',schemaVersion:3,name:name.trim() || DEFAULT_PROJECT_NAME,
+    objects,lights,hotspots,playerStart,renderSettings,
+    environment:{name:environment.name,backgroundVisible:environment.backgroundVisible,intensity:environment.intensity,rotation:environment.rotation,assetPath:null as string|null}
+  }
+  if (environment.sourceData) {
+    project.environment.assetPath = `assets/environments/${(environment.sourceFileName || 'environment.hdr').replace(/[^a-zA-Z0-9._-]/g,'_')}`
+    files[project.environment.assetPath] = environment.sourceData
+  }
+  files['project.json'] = strToU8(JSON.stringify(project,null,2))
+  const fileName = projectFileName(name)
+  const bytes = zipSync(files,{level:6})
   const writable = await handle.createWritable()
   try {
     await writable.write(bytes)
