@@ -1,7 +1,7 @@
 import { Canvas, type ThreeEvent, useFrame, useThree } from '@react-three/fiber'
 import { GizmoHelper, GizmoViewport, Grid, OrbitControls, TransformControls } from '@react-three/drei'
 import { Physics, RigidBody, CuboidCollider, BallCollider, CapsuleCollider, ConvexHullCollider, TrimeshCollider } from '@react-three/rapier'
-import { Suspense, useEffect, useMemo, useState } from 'react'
+import { Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { RectAreaLightUniformsLib } from 'three/addons/lights/RectAreaLightUniformsLib.js'
 import { useEditor } from './store'
@@ -300,19 +300,24 @@ function SceneContents({tool,snap,drawMode,culling,showGrid,showAxes,playerStart
   const node = item && (selection?.type === 'object' && selection.nodeId ? item.object.getObjectByProperty('uuid', selection.nodeId) : item.object)
   const {beginEdit,endEdit} = useEditor.getState()
   const setThree = useThree(s => s.set)
-  const editorCamera = useThree(s => s.camera) as THREE.PerspectiveCamera
+  const activeThreeCamera = useThree(s => s.camera) as THREE.PerspectiveCamera
+  // R3F's state.camera changes when switching views. Capture the original Canvas
+  // camera once so Camera A never changes identity during subsequent renders.
+  const cameraARef = useRef<THREE.PerspectiveCamera | null>(null)
+  if (!cameraARef.current) cameraARef.current = activeThreeCamera
+  const cameraA = cameraARef.current
   const secondCamera = useMemo(() => {
     const camera = new THREE.PerspectiveCamera(45, 1, .08, 5000)
-    camera.position.copy(editorCamera.position)
-    camera.quaternion.copy(editorCamera.quaternion)
-    camera.up.copy(editorCamera.up)
+    camera.position.copy(cameraA.position)
+    camera.quaternion.copy(cameraA.quaternion)
+    camera.up.copy(cameraA.up)
     camera.name = 'Camera B'
     return camera
-  }, [editorCamera])
-  editorCamera.name = 'Camera A'
+  }, [cameraA])
+  cameraA.name = 'Camera A'
   const roles = playerStart.cameraRoles ?? { firstPerson:'camera-a' as const, thirdPerson:'camera-b' as const }
-  const firstPersonCamera = roles.firstPerson === 'camera-a' ? editorCamera : secondCamera
-  const thirdPersonCamera = roles.thirdPerson === 'camera-a' ? editorCamera : secondCamera
+  const firstPersonCamera = roles.firstPerson === 'camera-a' ? cameraA : secondCamera
+  const thirdPersonCamera = roles.thirdPerson === 'camera-a' ? cameraA : secondCamera
   const [playerCapsuleObject, setPlayerCapsuleObject] = useState<THREE.Group | null>(null)
   const capsuleProbe = playerStart.capsulePosition ?? playerStart.position
   const playerFeet: [number, number, number] = spawn?.feet ?? [capsuleProbe[0], capsuleProbe[1] - PLAYER.eyeHeight, capsuleProbe[2]]
