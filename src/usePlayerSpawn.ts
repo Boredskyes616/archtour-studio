@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import RAPIER from '@dimforge/rapier3d-compat'
 import * as THREE from 'three'
 import { buildWorld, collectColliderEntries, resolveSpawn, type SpawnStatus } from './physics'
-import { PLAYER } from './player'
+import { PLAYER, normalizePlayerDimensions, playerEyeHeight } from './player'
 import type { PlayerStart } from './projectIO'
 import { useEditor } from './store'
 
@@ -23,7 +23,8 @@ export function usePlayerSpawn(playerStart: PlayerStart): EditorSpawn | null {
       const { world, count } = buildWorld(enabled)
       const capsulePosition = playerStart.capsulePosition ?? playerStart.position
       const [x, y, z] = capsulePosition
-      const result = resolveSpawn(world, count, capsulePosition)
+      const dimensions = normalizePlayerDimensions({width:playerStart.capsuleWidth,height:playerStart.capsuleHeight})
+      const result = resolveSpawn(world, count, capsulePosition, dimensions)
       world.free()
       let feet = result.feet
       if (!feet) {
@@ -31,7 +32,7 @@ export function usePlayerSpawn(playerStart: PlayerStart): EditorSpawn | null {
         const ray = new THREE.Raycaster(new THREE.Vector3(x, y, z), new THREE.Vector3(0, -1, 0))
         const hit = ray.intersectObjects(items.filter(i => i.visible).map(i => i.object), true)
           .find(h => { for (let n: THREE.Object3D | null = h.object; n; n = n.parent) if (!n.visible) return false; return true })
-        feet = [x, hit ? hit.point.y : y > 0 ? 0 : y - PLAYER.eyeHeight, z]
+        feet = [x, hit ? hit.point.y : y > 0 ? 0 : y - playerEyeHeight(dimensions), z]
       }
       setSpawn({ status: result.status, feet })
     })
