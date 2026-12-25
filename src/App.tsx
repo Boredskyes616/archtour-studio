@@ -224,7 +224,15 @@ export default function App() {
     </header>
 
     <div className="workspace" style={{ gridTemplateColumns:`${left.width}px minmax(0,1fr) ${right.width}px` }}>
-      <HierarchyPanel addEntries={addEntries} onImport={openModels} showPlayer={showPlayer} onTogglePlayer={() => setShowPlayer(v => !v)} onFrameSelection={() => view("frame")}/>
+      <div
+        onFocusCapture={() => useEditor.getState().beginEdit()}
+        onBlurCapture={event => {
+          const next = event.relatedTarget as Node | null
+          if (!next || !event.currentTarget.contains(next)) useEditor.getState().endEdit()
+        }}
+      >
+        <HierarchyPanel addEntries={addEntries} onImport={openModels} showPlayer={showPlayer} onTogglePlayer={() => setShowPlayer(v => !v)} onFrameSelection={() => view("frame")}/>
+      </div>
       <section className="stage" aria-label="3D viewport"
         onDragOver={e => { if (e.dataTransfer.types.includes('Files')) e.preventDefault() }}
         onDrop={e => { e.preventDefault(); const files = e.dataTransfer.files; if (files.length && Array.from(files).every(f => /\.(glb|gltf)$/i.test(f.name))) void importModels(files) }}>
