@@ -22,6 +22,7 @@ interface EditorState {
   pendingTransform: EditorSnapshot | null
   addItem: (item: SceneItem) => void
   select: (id: string | null) => void
+  replaceProject: (items: SceneItem[], lights: LightRecord[], environment: EnvironmentSettings) => void
   toggleVisibility: (id: string) => void
   setCollider: (id: string, kind: ColliderKind, enabled: boolean) => void
   addLight: (light: LightRecord) => void
@@ -77,6 +78,7 @@ export const useEditor = create<EditorState>((set) => ({
   past: [], future: [], pendingTransform: null, canUndo: false, canRedo: false,
   addItem: item => set(s => ({ ...withHistory(s, { items: [...s.items, item], selectedId: item.id }) })),
   select: id => set({ selectedId: id }),
+  replaceProject: (items, lights, environment) => set({ items, selectedId: null, lights, environment, past: [], future: [], pendingTransform: null, canUndo: false, canRedo: false }),
   toggleVisibility: id => set(s => {
     const items = s.items.map(item => {
       if (item.id !== id) return item
