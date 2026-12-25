@@ -109,7 +109,7 @@ export async function exportTourZip(scene: SceneData) {
   downloadBlob(zipSync({'index.html':strToU8(html)},{level:9}), 'archtour-virtual-tour.zip')
 }
 
-type ProjectFileHandle = FileSystemFileHandle & {
+export type ProjectFileHandle = FileSystemFileHandle & {
   queryPermission: (descriptor: { mode: 'readwrite' }) => Promise<PermissionState>
   requestPermission: (descriptor: { mode: 'readwrite' }) => Promise<PermissionState>
 }
