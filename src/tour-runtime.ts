@@ -245,6 +245,8 @@ async function start(){
     }else{
       // If there is no usable floor collider, keep first-person navigation available
       // as a collision-free fallback rather than disabling visitor controls.
+      const fallbackFeet=data.playerStart?.capsulePosition??data.playerStart?.position??[8,6,10]
+      firstPersonCamera.position.set(fallbackFeet[0],fallbackFeet[1]+PLAYER.eyeHeight,fallbackFeet[2])
       const look=new THREE.Vector3(...initialCameraTarget).sub(new THREE.Vector3(...initialCameraPosition))
       if(look.lengthSq()>1e-6){yaw=Math.atan2(-look.x,-look.z);pitch=Math.atan2(look.y,Math.hypot(look.x,look.z))}
       firstPersonCamera.rotation.order='YXZ'
