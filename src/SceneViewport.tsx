@@ -6,6 +6,7 @@ import * as THREE from 'three'
 import { RectAreaLightUniformsLib } from 'three/addons/lights/RectAreaLightUniformsLib.js'
 import { useEditor } from './store'
 import { applyCulling } from './culling'
+import { createNormalizedDepthMaterial, updateNormalizedDepthMaterial } from './depth'
 import { colliderShape } from './physics'
 import { PLAYER } from './player'
 import PlayerCapsule from './components/PlayerCapsule'
@@ -143,15 +144,23 @@ function ColliderBody({item}:{item:SceneItem}) {
 
 function DrawModeSetup({mode}:{mode:DrawMode}) {
   const scene = useThree(state => state.scene)
+  const camera = useThree(state => state.camera)
+  useFrame(() => {
+    const material = scene.overrideMaterial
+    if (mode === 'depth' && material) updateNormalizedDepthMaterial(material, camera)
+  })
   useEffect(() => {
     if (mode === 'shaded') { scene.overrideMaterial = null; return }
     const material: THREE.Material = mode === 'depth'
-      ? new THREE.MeshDepthMaterial({depthPacking:THREE.BasicDepthPacking, side:THREE.DoubleSide, toneMapped:false})
+      ? createNormalizedDepthMaterial()
       : mode === 'normals'
-        ? new THREE.MeshNormalMaterial()
-        : new THREE.MeshBasicMaterial({color:'#d8dbe0',wireframe:true})
+        ? new THREE.MeshNormalMaterial({ side: THREE.DoubleSide })
+        : new THREE.MeshBasicMaterial({ color: '#d8dbe0', wireframe: true, side: THREE.DoubleSide })
     scene.overrideMaterial = material
-    return () => { if (scene.overrideMaterial === material) scene.overrideMaterial = null; material.dispose() }
+    return () => {
+      if (scene.overrideMaterial === material) scene.overrideMaterial = null
+      material.dispose()
+    }
   }, [scene, mode])
   return null
 }
