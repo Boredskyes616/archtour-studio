@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react'
 import * as THREE from 'three'
 import type { ThreeEvent } from '@react-three/fiber'
-import { PLAYER, normalizePlayerDimensions, playerEyeHeight, playerHalfHeight, playerRadius, type PlayerDimensions } from '../player'
+import { normalizePlayerDimensions, playerEyeHeight, playerHalfHeight, playerRadius, type PlayerDimensions } from '../player'
 import { useEditor } from '../store'
 
 const ACCENT = '#ff6a3d'
