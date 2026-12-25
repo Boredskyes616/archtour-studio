@@ -495,7 +495,7 @@ function FirstPersonControls({ camera, enabled, playerObject, playerStart, setPl
       const feet = resolved.feet ?? spawnRef.current?.feet ?? fallbackFeet
       physicsPlayer.current = resolved.status === 'walk' ? createPlayer(built.world, feet, dimensions) : null
       playerObject.position.fromArray(feet)
-      camera.position.set(feet[0], feet[1] + PLAYER.eyeHeight, feet[2])
+      camera.position.set(feet[0], feet[1] + eyeHeight, feet[2])
       accumulator.current = 0
     })().catch(error => console.error('First-person physics initialization failed:', error))
     return () => {
