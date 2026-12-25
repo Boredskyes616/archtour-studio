@@ -148,6 +148,8 @@ async function persistProjectHandle(handle: ProjectFileHandle | null) {
   db.close()
 }
 
+export async function clearProjectFileHandle() { await persistProjectHandle(null) }
+
 export async function restoreProjectFileHandle(): Promise<ProjectFileHandle | null> {
   const db = await openHandleDatabase()
   if (!db) return null
@@ -206,6 +208,7 @@ export async function saveProjectArchive(
     })
   }
   if (!handle) {
+    if (options.saveAs) await persistProjectHandle(null)
     downloadBlob(bytes,fileName)
     return {handle:null,fileName}
   }
