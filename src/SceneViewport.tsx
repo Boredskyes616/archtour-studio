@@ -174,9 +174,12 @@ function CameraRig({ onReady, playerStart }: { onReady: (api: ViewportApi) => vo
     if (bounds.isEmpty()) return
     const sphere = bounds.getBoundingSphere(new THREE.Sphere())
     const distance = camera.position.distanceTo(sphere.center)
-    const near = Math.max(.02, distance - sphere.radius * 1.2)
+    // Keep the near plane close to the camera. A scene-relative near plane can
+    // slice through nearby walls as the user orbits/pans around large buildings.
+    // The logarithmic depth buffer handles the far range; don't trade away close geometry.
+    const near = 0.01
     const far = Math.max(near + 10, distance + sphere.radius * 2.2)
-    if (Math.abs(clipCamera.near - near) > .01 || Math.abs(clipCamera.far - far) > .1) {
+    if (Math.abs(clipCamera.near - near) > .001 || Math.abs(clipCamera.far - far) > .1) {
       clipCamera.near = near; clipCamera.far = far; clipCamera.updateProjectionMatrix()
     }
   })
