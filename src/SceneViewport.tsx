@@ -399,7 +399,7 @@ function FirstPersonControls({ camera, enabled, playerObject, playerStart, setPl
       element.removeEventListener('pointerdown', onPointerDown); window.removeEventListener('pointermove', onPointerMove); window.removeEventListener('pointerup', onPointerUp); window.removeEventListener('pointercancel', onPointerUp)
       keys.current.clear(); dragging.current = false; finishInteraction()
     }
-  }, [camera, enabled, gl, playerObject])
+  }, [camera, enabled, gl, playerObject, playerStart, setPlayerStart])
   useFrame((_, delta) => {
     if (!enabled || !playerObject) return
     const pressed = keys.current
