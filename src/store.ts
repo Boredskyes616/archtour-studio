@@ -239,7 +239,7 @@ export const useEditor=create<EditorState>((set)=>({
   environment:{name:'Default environment',backgroundVisible:false,intensity:1,rotation:0},
   hotspots:[],playerStart:copyPlayerStart(DEFAULT_PLAYER_START),
   projectName:DEFAULT_PROJECT_NAME,drawMode:'shaded',culling:{...DEFAULT_CULLING},
-  past:[],future:[],pendingEdit:null,revision:0,canUndo:false,canRedo:false,
+  past:[],future:[],pendingEdit:null,revision:0,physicsRevision:0,canUndo:false,canRedo:false,
   addItem:item=>set(s=>({...withHistory(s,{items:[...s.items,item],selection:{type:'object',itemId:item.id,nodeId:null}}),physicsRevision:s.physicsRevision+1})),
   select:selection=>set({selection}),
   replaceProject:(items,lights,environment,hotspots=[],playerStart=DEFAULT_PLAYER_START,projectName=DEFAULT_PROJECT_NAME,drawMode='shaded',culling=DEFAULT_CULLING)=>set(s=>({items,selection:null,lights,environment,hotspots:copyHotspots(hotspots),playerStart:copyPlayerStart(playerStart),projectName,drawMode,culling:{...culling},past:[],future:[],pendingEdit:null,revision:s.revision+1,physicsRevision:s.physicsRevision+1,canUndo:false,canRedo:false})),
