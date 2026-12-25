@@ -54,7 +54,6 @@ export function colliderShape(root: THREE.Object3D, kind: ColliderKind): Collide
     if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox()
     bounds.union(part.copy(mesh.geometry.boundingBox!).applyMatrix4(local.multiplyMatrices(inverse, mesh.matrixWorld)))
     if (!wantsVertices) return
-    const offset = vertices.length / 3
     const vertexMap = new Int32Array(position.count)
     vertexMap.fill(-1)
     for (let i = 0; i < position.count; i++) {
