@@ -31,7 +31,7 @@ const errorPanel=document.querySelector<HTMLElement>('#tour-error')
 if(!canvas) throw new Error('Tour canvas is missing')
 canvas.tabIndex=0
 canvas.style.outline='none'
-const renderer=new THREE.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'})
+const renderer=new THREE.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance',logarithmicDepthBuffer:true})
 renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2))
 renderer.setSize(window.innerWidth,window.innerHeight,false)
 renderer.outputColorSpace=THREE.SRGBColorSpace
@@ -182,7 +182,7 @@ async function start(){
       const fitDistance=Math.max(size.x,size.y,size.z)*1.45
       if (!data.playerStart && !walking) { controls.target.copy(center); camera.position.set(center.x+fitDistance,center.y+fitDistance*.65,center.z+fitDistance) }
       const clipDistance=Math.max(fitDistance,camera.position.distanceTo(center))
-      camera.near=walking?.05:Math.max(.01,clipDistance/1000);camera.far=Math.max(1000,clipDistance*20);camera.updateProjectionMatrix()
+      camera.near=walking?.03:Math.max(.02,clipDistance/100);camera.far=Math.max(clipDistance*4,camera.position.distanceTo(center)+size.length()*1.5,100);camera.updateProjectionMatrix()
     }
   }catch(error){
     console.error(error);if(loading)loading.remove()
