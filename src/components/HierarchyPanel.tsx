@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode, type MouseEvent, type DragEvent } from 'react'
 import type * as THREE from 'three'
-import { Box, ChevronRight, Component, Copy, Eye, EyeOff, FileUp, Globe, Lightbulb, Plus, Search, Sun, Trash2, Pencil, CornerDownRight, UserRound, X } from 'lucide-react'
+import { Box, ChevronRight, Component, Copy, Eye, EyeOff, FileUp, Globe, Lightbulb, Plus, Search, Sun, Trash2, Pencil, CornerDownRight, Focus, UserRound, X } from 'lucide-react'
 import { useEditor } from '../store'
 import { nodeName } from '../visibility'
 import { IconButton } from '../ui/controls'
@@ -30,7 +30,7 @@ function TreeRow({ depth, icon, name, selected, hidden, expandable, expanded, on
   </div>
 }
 
-export default function HierarchyPanel({addEntries,onImport,showPlayer,onTogglePlayer}:{addEntries:MenuEntry[];onImport:()=>void;showPlayer:boolean;onTogglePlayer:()=>void}) {
+export default function HierarchyPanel({addEntries,onImport,showPlayer,onTogglePlayer,onFrameSelection}:{addEntries:MenuEntry[];onImport:()=>void;showPlayer:boolean;onTogglePlayer:()=>void;onFrameSelection:()=>void}) {
   const items=useEditor(s=>s.items),lights=useEditor(s=>s.lights),selection=useEditor(s=>s.selection)
   const select=useEditor(s=>s.select),toggleVisibility=useEditor(s=>s.toggleVisibility),toggleNodeVisibility=useEditor(s=>s.toggleNodeVisibility)
   const renameObject=useEditor(s=>s.renameObject),deleteObject=useEditor(s=>s.deleteObject),duplicateObject=useEditor(s=>s.duplicateObject),reparentObject=useEditor(s=>s.reparentObject)
@@ -82,6 +82,7 @@ export default function HierarchyPanel({addEntries,onImport,showPlayer,onToggleP
   const shownItems=items.filter(item=>!matches||matches.has(item.object.uuid))
   const contextEntries:Array<{label:string;icon:ReactNode;onClick:()=>void;danger?:boolean}>=[]
   if(context&&contextNode){
+    contextEntries.push({label:'Frame selection',icon:<Focus size={13}/>,onClick:()=>{onFrameSelection();closeContext()}})
     contextEntries.push({label:'Rename',icon:<Pencil size={13}/>,onClick:()=>beginRename(context,contextNode.name)})
     contextEntries.push({label:contextNode.visible?'Hide':'Show',icon:contextNode.visible?<EyeOff size={13}/>:<Eye size={13}/>,onClick:()=>{if(context.nodeId)toggleNodeVisibility(contextNode);else toggleVisibility(context.itemId);closeContext()}})
     if(contextNode.children.length)contextEntries.push({label:open.has(contextNode.uuid)?'Collapse':'Expand',icon:<ChevronRight size={13}/>,onClick:()=>{setOpen(prev=>{const next=new Set(prev);if(next.has(contextNode.uuid))next.delete(contextNode.uuid);else next.add(contextNode.uuid);return next});closeContext()}})
