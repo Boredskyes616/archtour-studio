@@ -224,7 +224,7 @@ function DrawModeSetup({mode}:{mode:DrawMode}) {
   return null
 }
 /** Exposes camera actions to the toolbar and inspector, which live outside the canvas. */
-function CameraRig({ onReady, playerStart, camera, setPlayerStart }: { onReady: (api: ViewportApi) => void; playerStart: PlayerStart; camera: THREE.PerspectiveCamera; setPlayerStart: ViewportProps['setPlayerStart'] }) {
+function CameraRig({ onReady, playerStart, camera, controlsRef, setPlayerStart }: { onReady: (api: ViewportApi) => void; playerStart: PlayerStart; camera: THREE.PerspectiveCamera; controlsRef: React.RefObject<any>; setPlayerStart: ViewportProps['setPlayerStart'] }) {
   const items = useEditor(s => s.items)
   const clipCamera = camera as THREE.PerspectiveCamera
   useFrame(() => {
@@ -239,8 +239,8 @@ function CameraRig({ onReady, playerStart, camera, setPlayerStart }: { onReady: 
       clipCamera.near = near; clipCamera.far = far; clipCamera.updateProjectionMatrix()
     }
   })
-  const controls = useThree(s => s.controls) as unknown as { target: THREE.Vector3; update: () => void; addEventListener: (type: 'start'|'end', listener: () => void) => void; removeEventListener: (type: 'start'|'end', listener: () => void) => void } | null
   useEffect(() => {
+    const controls = controlsRef.current as { target: THREE.Vector3; update: () => void; addEventListener: (type: 'start'|'end', listener: () => void) => void; removeEventListener: (type: 'start'|'end', listener: () => void) => void } | null
     if (!controls) return
     const cameraKey = (playerStart.cameraRoles ?? {firstPerson:'camera-a',thirdPerson:'camera-b'}).thirdPerson === 'camera-a' ? 'cameraA' : 'cameraB'
     const saveOrbitCamera = () => setPlayerStart(current => {
@@ -302,7 +302,7 @@ function CameraRig({ onReady, playerStart, camera, setPlayerStart }: { onReady: 
       controls.removeEventListener('start', onOrbitStart)
       controls.removeEventListener('end', onOrbitEnd)
     }
-  }, [camera, controls, onReady, playerStart, setPlayerStart])
+  }, [camera, controlsRef, onReady, playerStart, setPlayerStart])
   return null
 }
 
@@ -444,6 +444,7 @@ function SceneContents({tool,snap,drawMode,culling,showGrid,showAxes,playerStart
   const firstPersonCamera = roles.firstPerson === 'camera-a' ? cameraA : secondCamera
   const thirdPersonCamera = roles.thirdPerson === 'camera-a' ? cameraA : secondCamera
   const [playerCapsuleObject, setPlayerCapsuleObject] = useState<THREE.Group | null>(null)
+  const orbitControlsRef = useRef<any>(null)
   const capsuleProbe = playerStart.capsulePosition ?? playerStart.position
   const playerFeet: [number, number, number] = spawn?.feet ?? [capsuleProbe[0], capsuleProbe[1] - PLAYER.eyeHeight, capsuleProbe[2]]
   useFrame(() => {
@@ -481,9 +482,9 @@ function SceneContents({tool,snap,drawMode,culling,showGrid,showAxes,playerStart
     <Physics gravity={[0,-PLAYER.gravity,0]} debug={colliderEntries.length>0}>{colliderEntries.map((entry,index)=><ColliderBody key={`${entry.root.uuid}:${index}`} entry={entry}/>)}</Physics>
     {node && <SelectionBounds object={node}/>}
     {node && node.parent && tool !== 'select' && <TransformControls key={node.uuid} object={node} mode={tool} size={.85} translationSnap={snap?0.25:undefined} rotationSnap={snap?Math.PI/12:undefined} scaleSnap={snap?0.1:undefined} onMouseDown={beginEdit} onMouseUp={endEdit}/>}
-    <FirstPersonControls camera={firstPersonCamera} enabled={cameraMode === 'preview'} feet={playerFeet}/>
-    <OrbitControls makeDefault camera={thirdPersonCamera} enabled={cameraMode === 'editor'}/>
-    <CameraRig onReady={onReady} playerStart={playerStart} camera={thirdPersonCamera} setPlayerStart={setPlayerStart}/>
+    <FirstPersonControls camera={firstPersonCamera} enabled={cameraMode === 'preview'} playerObject={playerCapsuleObject} playerStart={playerStart} setPlayerStart={setPlayerStart}/>
+    <OrbitControls ref={orbitControlsRef} makeDefault camera={thirdPersonCamera} enabled={cameraMode === 'editor'} enableRotate enableZoom enablePan/>
+    <CameraRig onReady={onReady} playerStart={playerStart} camera={thirdPersonCamera} controlsRef={orbitControlsRef} setPlayerStart={setPlayerStart}/>
     <GizmoHelper alignment="bottom-right" margin={[52,56]}>
       <group scale={.7}><GizmoViewport axisColors={['#e0605a','#7fb35a','#5a8fe0']} labelColor="#111"/></group>
     </GizmoHelper>
