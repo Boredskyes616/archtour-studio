@@ -17,4 +17,4 @@ const tourRuntime: Plugin = {
     })
   },
 }
-export default defineConfig({ plugins: [react(), tourRuntime], server: { host: true } })
+export default defineConfig({ plugins: [react(), tourRuntime], server: { host: '0.0.0.0', port: 3000, allowedHosts: true } })
