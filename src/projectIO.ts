@@ -119,6 +119,11 @@ type SavePickerWindow = Window & {
     types?: Array<{ description: string; accept: Record<string, string[]> }>
     excludeAcceptAllOption?: boolean
   }) => Promise<ProjectFileHandle>
+  showOpenFilePicker?: (options?: {
+    multiple?: boolean
+    types?: Array<{ description: string; accept: Record<string, string[]> }>
+    excludeAcceptAllOption?: boolean
+  }) => Promise<ProjectFileHandle[]>
 }
 const PROJECT_HANDLE_DB = 'archtour-studio-files'
 const PROJECT_HANDLE_STORE = 'handles'
@@ -136,7 +141,7 @@ function openHandleDatabase(): Promise<IDBDatabase | null> {
   })
 }
 
-async function persistProjectHandle(handle: ProjectFileHandle | null) {
+export async function persistProjectFileHandle(handle: ProjectFileHandle | null) {
   const db = await openHandleDatabase()
   if (!db) return
   await new Promise<void>(resolve => {
@@ -151,7 +156,18 @@ async function persistProjectHandle(handle: ProjectFileHandle | null) {
   db.close()
 }
 
-export async function clearProjectFileHandle() { await persistProjectHandle(null) }
+export async function clearProjectFileHandle() { await persistProjectFileHandle(null) }
+
+export async function pickProjectFile(): Promise<{ file: File; handle: ProjectFileHandle } | null> {
+  const pickerWindow = window as SavePickerWindow
+  if (!pickerWindow.showOpenFilePicker) return null
+  const [handle] = await pickerWindow.showOpenFilePicker({
+    multiple:false,
+    types:[{description:'ArchTour project',accept:{'application/zip':['.archtour','.zip']}}],
+    excludeAcceptAllOption:false,
+  })
+  return handle ? {file:await handle.getFile(),handle} : null
+}
 
 export async function restoreProjectFileHandle(): Promise<ProjectFileHandle | null> {
   const db = await openHandleDatabase()
@@ -193,8 +209,13 @@ export async function saveProjectArchive(
     })
   }
   if (handle) {
-    // The Save picker grants write access. Reuse that grant on subsequent saves;
-    // never trigger a permission prompt for an ordinary Save operation.
+    // Opening a file grants read access. Ask for write access only when the
+    // browser reports that it is not already granted; subsequent saves stay silent.
+    const permission = await handle.queryPermission({mode:'readwrite'})
+    if (permission !== 'granted') {
+      const requested = await handle.requestPermission({mode:'readwrite'})
+      if (requested !== 'granted') throw new Error('Write access was not granted. Use Save As to choose a writable destination.')
+    }
   } else if (options.saveAs) {
     await persistProjectHandle(null)
   }
@@ -232,7 +253,7 @@ export async function saveProjectArchive(
     await writable.abort?.()
     throw error
   }
-  await persistProjectHandle(handle)
+  await persistProjectFileHandle(handle)
   return {handle,fileName:handle.name || fileName}
 }
 
