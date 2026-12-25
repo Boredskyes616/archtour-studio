@@ -8,6 +8,8 @@ export interface SceneItem {
   name: string
   object: Object3D
   visible: boolean
+  assetData?: Uint8Array
+  assetFileName?: string
   collider?: { enabled: boolean; kind: ColliderKind; isStatic: boolean }
 }
 export interface LightRecord {
@@ -20,6 +22,8 @@ export interface EnvironmentSettings {
   intensity: number
   rotation: number
   texture?: Texture
+  sourceData?: Uint8Array
+  sourceFileName?: string
 }
 export interface ProjectDocument {
   schemaVersion: 1; name: string
