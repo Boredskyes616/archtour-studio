@@ -46,7 +46,7 @@ export default function HierarchyPanel({addEntries,onImport,showPlayer,onToggleP
   const [renameValue,setRenameValue]=useState('')
   const renameInput=useRef<HTMLInputElement>(null)
   const needle=query.trim().toLowerCase()
-  const objectOrder=useMemo<ObjectSelection[]>(()=>{const list:ObjectSelection[]=[];const walk=(node:THREE.Object3D,itemId:string,root:boolean)=>{list.push({itemId,nodeId:root?null:node.uuid});node.children.forEach(child=>walk(child,itemId,false))};items.forEach(item=>walk(item.object,item.id,true));return list},[items])
+  const objectOrder=useMemo<ObjectSelection[]>(()=>{const list:ObjectSelection[]=[];const walk=(node:THREE.Object3D,itemId:string,root:boolean)=>{list.push({itemId,nodeId:root?null:node.uuid});if(open.has(node.uuid))node.children.forEach(child=>walk(child,itemId,false))};items.forEach(item=>walk(item.object,item.id,true));return list},[items,open])
   const selectTarget=(target:ObjectSelection,event:MouseEvent<HTMLButtonElement>)=>{
     event.stopPropagation()
     if(event.shiftKey&&selectionAnchor.current){
