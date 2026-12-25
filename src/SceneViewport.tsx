@@ -203,7 +203,7 @@ function HotspotMarker({hotspot,tool,snap}:{hotspot:TourHotspot;tool:Tool;snap:b
       <mesh position={[0,.08,0]}><sphereGeometry args={[.11,16,12]}/><meshBasicMaterial color={selected? '#ffffff' : ACCENT} toneMapped={false}/></mesh>
       <mesh position={[0,.08,0]}><ringGeometry args={[.14,.19,24]}/><meshBasicMaterial color={ACCENT} side={THREE.DoubleSide} transparent opacity={.9} toneMapped={false}/></mesh>
     </group>
-    {selected&&object&&tool!=='select'&&<TransformControls object={object} mode={tool} size={.75} translationSnap={snap?.25:undefined} rotationSnap={snap?Math.PI/12:undefined} scaleSnap={snap?.1:undefined}
+    {selected&&object&&tool!=='select'&&<TransformControls object={object} mode={tool} size={.75} translationSnap={snap ? .25 : undefined} rotationSnap={snap?Math.PI/12:undefined} scaleSnap={snap ? .1 : undefined}
       onMouseDown={()=>useEditor.getState().beginEdit()}
       onObjectChange={()=>useEditor.getState().updateHotspot(hotspot.id,{position:object.position.toArray() as TourHotspot['position']})}
       onMouseUp={()=>useEditor.getState().endEdit()}/>}
