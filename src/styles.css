@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=Google+Sans:wght@400;500;600;700&display=swap');
+
 :root{font-family:'Google Sans',Arial,sans-serif;color:#181818;background:#f4f4f2;font-synthesis:none;text-rendering:optimizeLegibility;--bg:#f4f4f2;--panel:#fff;--panel-soft:#fafaf8;--line:#e7e7e3;--line-strong:#d8d8d2;--text:#171817;--muted:#777873;--dim:#9a9b95;--accent:#ff4f12;--accent-dark:#e84108;--accent-pale:#fff0e9;--green:#3b8a59}
 *{box-sizing:border-box}body{margin:0;min-width:900px;min-height:100vh;background:var(--bg)}button,input,select{font:inherit}button{cursor:pointer}
 .app-shell{height:100vh;display:flex;flex-direction:column;background:var(--bg);overflow:hidden}.topbar{height:62px;flex-shrink:0;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;padding:0 22px;background:#fff;position:relative;z-index:2}
