@@ -26,6 +26,7 @@ interface EditorSnapshot {
   projectName: string
   drawMode: DrawMode
   culling: Culling
+  physicsRevision: number
   nodes: Map<Object3D, NodeState>
   materials: Map<THREE.Mesh, THREE.Material | THREE.Material[]>
   materialValues: Map<THREE.Material, Record<string, unknown>>
@@ -94,7 +95,7 @@ const readNode = (node: Object3D): NodeState => ({
   collider: node.userData.archtourCollider ? { ...node.userData.archtourCollider } : undefined,
 })
 const copyPlayerStart = (value: PlayerStart): PlayerStart => ({...value,position:[...value.position],target:[...value.target],capsulePosition:value.capsulePosition?[...value.capsulePosition]:undefined,cameraRoles:value.cameraRoles?{...value.cameraRoles}:undefined,cameras:value.cameras?{cameraA:{...value.cameras.cameraA,position:[...value.cameras.cameraA.position],target:[...value.cameras.cameraA.target]},cameraB:{...value.cameras.cameraB,position:[...value.cameras.cameraB.position],target:[...value.cameras.cameraB.target]}}:undefined})
-const capture = (state: Pick<EditorState,'items'|'lights'|'environment'|'hotspots'|'playerStart'|'projectName'|'drawMode'|'culling'>): EditorSnapshot => {
+const capture = (state: Pick<EditorState,'items'|'lights'|'environment'|'hotspots'|'playerStart'|'projectName'|'drawMode'|'culling'|'physicsRevision'>): EditorSnapshot => {
   const nodes = new Map<Object3D, NodeState>()
   const materials = new Map<THREE.Mesh, THREE.Material | THREE.Material[]>()
   const materialValues = new Map<THREE.Material, Record<string, unknown>>()
@@ -115,7 +116,7 @@ const capture = (state: Pick<EditorState,'items'|'lights'|'environment'|'hotspot
       materialValues.set(material, values)
     }
   })
-  return {items:[...state.items],itemNames:new Map(state.items.map(item=>[item.id,item.name])),lights:copyLights(state.lights),environment:{...state.environment},hotspots:copyHotspots(state.hotspots),playerStart:copyPlayerStart(state.playerStart),projectName:state.projectName,drawMode:state.drawMode,culling:{...state.culling},nodes,materials,materialValues}
+  return {items:[...state.items],itemNames:new Map(state.items.map(item=>[item.id,item.name])),lights:copyLights(state.lights),environment:{...state.environment},hotspots:copyHotspots(state.hotspots),playerStart:copyPlayerStart(state.playerStart),projectName:state.projectName,drawMode:state.drawMode,culling:{...state.culling},physicsRevision:state.physicsRevision,nodes,materials,materialValues}
 }
 const restore = (snapshot: EditorSnapshot, currentItems: SceneItem[]) => {
   const savedNodes = new Set(snapshot.nodes.keys())
@@ -199,6 +200,22 @@ const differs = (before: EditorSnapshot, state: EditorState) => {
     || before.drawMode !== state.drawMode
     || JSON.stringify(before.culling) !== JSON.stringify(state.culling)
     || env(before.environment) !== env(state.environment)
+}
+const physicsDiffers = (before: EditorSnapshot, state: EditorState) => {
+  if (before.items.length !== state.items.length || before.items.some((item, i) =>
+    item.id !== state.items[i]?.id ||
+    item.visible !== state.items[i]?.visible ||
+    JSON.stringify(item.collider) !== JSON.stringify(state.items[i]?.collider)
+  )) return true
+  for (const [node, saved] of before.nodes) {
+    const now = readNode(node)
+    if (now.visible !== saved.visible || JSON.stringify(now.collider) !== JSON.stringify(saved.collider) ||
+      now.parent !== saved.parent || now.childIndex !== saved.childIndex ||
+      now.position.some((v, i) => Math.abs(v - saved.position[i]) > 1e-6) ||
+      now.quaternion.some((v, i) => Math.abs(v - saved.quaternion[i]) > 1e-6) ||
+      now.scale.some((v, i) => Math.abs(v - saved.scale[i]) > 1e-6)) return true
+  }
+  return false
 }
 const withHistory = (state:EditorState,next:Partial<EditorState>):Partial<EditorState> =>
   state.pendingEdit ? next : ({...next,past:[...state.past.slice(-49),capture(state)],future:[],canUndo:true,canRedo:false})
@@ -350,7 +367,7 @@ export const useEditor=create<EditorState>((set)=>({
   endEdit:()=>set(s=>{
     if(!s.pendingEdit)return s
     return differs(s.pendingEdit,s)
-      ?{past:[...s.past.slice(-49),s.pendingEdit],future:[],pendingEdit:null,revision:s.revision+1,canUndo:true,canRedo:false}
+      ?{past:[...s.past.slice(-49),s.pendingEdit],future:[],pendingEdit:null,revision:s.revision+1,physicsRevision:s.physicsRevision+(physicsDiffers(s.pendingEdit,s)&&s.physicsRevision===s.pendingEdit.physicsRevision?1:0),canUndo:true,canRedo:false}
       :{pendingEdit:null}
   })
 }))
