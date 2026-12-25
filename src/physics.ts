@@ -1,7 +1,7 @@
 /** Visitor physics, shared by the editor (spawn placement, debug shapes) and the tour runtime. */
 import RAPIER from '@dimforge/rapier3d-compat'
 import * as THREE from 'three'
-import { PLAYER, capsuleHalfHeight, jumpSpeed } from './player'
+import { PLAYER, playerHalfHeight, playerRadius, normalizePlayerDimensions, jumpSpeed, type PlayerDimensions } from './player'
 import type { ColliderKind, SceneItem } from './types'
 
 type V3 = [number, number, number]
@@ -138,7 +138,7 @@ export const SPAWN_MESSAGES: Record<SpawnStatus, string> = {
 }
 
 /** `position` is the configured Player Start. The visitor stands on the first collider below it. */
-export function resolveSpawn(world: RAPIER.World, count: number, position: V3): { status: SpawnStatus; feet: V3 | null } {
+export function resolveSpawn(world: RAPIER.World, count: number, position: V3, dimensions?: Partial<PlayerDimensions>): { status: SpawnStatus; feet: V3 | null } {
   if (!count) return { status: 'no-colliders', feet: null }
   const hit = world.castRay(new RAPIER.Ray({ x: position[0], y: position[1], z: position[2] }, { x: 0, y: -1, z: 0 }), 1000, true)
   if (!hit) return { status: 'no-floor', feet: null }
@@ -147,7 +147,7 @@ export function resolveSpawn(world: RAPIER.World, count: number, position: V3): 
   // Probe slightly raised, so ramps and thresholds underfoot do not count as blocking.
   const overlap = world.intersectionWithShape(
     { x: feet[0], y: feet[1] + PLAYER.height / 2 + .15, z: feet[2] }, { x: 0, y: 0, z: 0, w: 1 },
-    new RAPIER.Capsule(capsuleHalfHeight, PLAYER.radius * .9))
+    new RAPIER.Capsule(playerHalfHeight(dimensions), playerRadius(dimensions) * .9))
   return overlap ? { status: 'blocked', feet: null } : { status: 'walk', feet }
 }
 
@@ -157,11 +157,14 @@ export interface PlayerInput { x: number; z: number; jump: boolean }
  * A Rapier capsule body driven by a character controller. The body is kinematic, so it cannot
  * rotate or be bounced by the solver; gravity and jumping are integrated here.
  */
-export function createPlayer(world: RAPIER.World, spawnFeet: V3) {
-  const centerOffset = PLAYER.height / 2
+export function createPlayer(world: RAPIER.World, spawnFeet: V3, dimensions?: Partial<PlayerDimensions>) {
+  const normalized = normalizePlayerDimensions(dimensions)
+  const radius = playerRadius(normalized)
+  const halfHeight = playerHalfHeight(normalized)
+  const centerOffset = normalized.height / 2
   const spawn = { x: spawnFeet[0], y: spawnFeet[1] + centerOffset, z: spawnFeet[2] }
   const body = world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(spawn.x, spawn.y, spawn.z).lockRotations())
-  const collider = world.createCollider(RAPIER.ColliderDesc.capsule(capsuleHalfHeight, PLAYER.radius), body)
+  const collider = world.createCollider(RAPIER.ColliderDesc.capsule(halfHeight, radius), body)
   const controller = world.createCharacterController(PLAYER.skin)
   controller.setUp({ x: 0, y: 1, z: 0 })
   controller.enableAutostep(PLAYER.stepHeight, PLAYER.stepMinWidth, false)

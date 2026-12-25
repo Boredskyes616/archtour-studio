@@ -1,17 +1,19 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode, type MouseEvent, type DragEvent } from 'react'
 import type * as THREE from 'three'
-import { Box, Camera, ChevronRight, Component, Copy, Eye, EyeOff, FileUp, Globe, Lightbulb, Plus, Search, Sun, Trash2, Pencil, CornerDownRight, Focus, UserRound, X } from 'lucide-react'
+import { Box, Camera, ChevronRight, Component, Copy, Eye, EyeOff, FileUp, Globe, Lightbulb, Plus, Search, Sun, Trash2, Pencil, CornerDownRight, Focus, UserRound, X, MapPin } from 'lucide-react'
 import { useEditor } from '../store'
 import { nodeName } from '../visibility'
 import { IconButton } from '../ui/controls'
 import Menu, { type MenuEntry } from '../ui/Menu'
+import { useAppDialogs } from '../ui/DialogsProvider'
+import type { ObjectSelection } from '../store'
 
 type ObjectTarget = { itemId:string; nodeId:string|null }
 type ContextState = ObjectTarget & { x:number; y:number; priorSelection?:ObjectTarget }
 
 function TreeRow({ depth, icon, name, selected, hidden, expandable, expanded, onToggle, onSelect, onVisibility, visible, onContextMenu, onRename, draggable, onDragStart, onDragOver, onDragLeave, onDrop }: {
   depth:number; icon:ReactNode; name:string; selected:boolean; hidden?:boolean
-  expandable?:boolean; expanded?:boolean; onToggle?:()=>void; onSelect:()=>void; onVisibility?:()=>void; visible?:boolean
+  expandable?:boolean; expanded?:boolean; onToggle?:()=>void; onSelect:(event:MouseEvent<HTMLButtonElement>)=>void; onVisibility?:()=>void; visible?:boolean
   onContextMenu?:(event:MouseEvent)=>void; onRename?:()=>void; draggable?:boolean; onDragStart?:(event:DragEvent)=>void; onDragOver?:(event:DragEvent)=>void; onDragLeave?:(event:DragEvent)=>void; onDrop?:(event:DragEvent)=>void
 }) {
   const row=useRef<HTMLDivElement>(null)
@@ -31,9 +33,11 @@ function TreeRow({ depth, icon, name, selected, hidden, expandable, expanded, on
 }
 
 export default function HierarchyPanel({addEntries,onImport,showPlayer,onTogglePlayer,onFrameSelection}:{addEntries:MenuEntry[];onImport:()=>void;showPlayer:boolean;onTogglePlayer:()=>void;onFrameSelection:()=>void}) {
-  const items=useEditor(s=>s.items),lights=useEditor(s=>s.lights),selection=useEditor(s=>s.selection)
-  const select=useEditor(s=>s.select),toggleVisibility=useEditor(s=>s.toggleVisibility),toggleNodeVisibility=useEditor(s=>s.toggleNodeVisibility)
+  const items=useEditor(s=>s.items),lights=useEditor(s=>s.lights),hotspots=useEditor(s=>s.hotspots),selection=useEditor(s=>s.selection),multiSelection=useEditor(s=>s.multiSelection)
+  const select=useEditor(s=>s.select),selectObjects=useEditor(s=>s.selectObjects),toggleVisibility=useEditor(s=>s.toggleVisibility),toggleNodeVisibility=useEditor(s=>s.toggleNodeVisibility)
   const renameObject=useEditor(s=>s.renameObject),deleteObject=useEditor(s=>s.deleteObject),duplicateObject=useEditor(s=>s.duplicateObject),reparentObject=useEditor(s=>s.reparentObject)
+  const {confirm}=useAppDialogs()
+  const selectionAnchor=useRef<ObjectSelection|null>(null)
   useEditor(s=>s.revision)
   const [query,setQuery]=useState('')
   const [open,setOpen]=useState<Set<string>>(()=>new Set())
@@ -42,10 +46,26 @@ export default function HierarchyPanel({addEntries,onImport,showPlayer,onToggleP
   const [renameValue,setRenameValue]=useState('')
   const renameInput=useRef<HTMLInputElement>(null)
   const needle=query.trim().toLowerCase()
+  const objectOrder=useMemo<ObjectSelection[]>(()=>{const list:ObjectSelection[]=[];const walk=(node:THREE.Object3D,itemId:string,root:boolean)=>{list.push({itemId,nodeId:root?null:node.uuid});if(open.has(node.uuid))node.children.forEach(child=>walk(child,itemId,false))};items.forEach(item=>walk(item.object,item.id,true));return list},[items,open])
+  const selectTarget=(target:ObjectSelection,event:MouseEvent<HTMLButtonElement>)=>{
+    event.stopPropagation()
+    if(event.shiftKey&&selectionAnchor.current){
+      const from=objectOrder.findIndex(x=>x.itemId===selectionAnchor.current!.itemId&&x.nodeId===selectionAnchor.current!.nodeId)
+      const to=objectOrder.findIndex(x=>x.itemId===target.itemId&&x.nodeId===target.nodeId)
+      if(from>=0&&to>=0){const range=objectOrder.slice(Math.min(from,to),Math.max(from,to)+1);selectObjects(range);return}
+    }
+    if(event.ctrlKey||event.metaKey){
+      const exists=multiSelection.some(x=>x.itemId===target.itemId&&x.nodeId===target.nodeId)
+      const next=exists?multiSelection.filter(x=>x.itemId!==target.itemId||x.nodeId!==target.nodeId):[...multiSelection,target]
+      selectObjects(next);selectionAnchor.current=target;return
+    }
+    selectObjects([target]);selectionAnchor.current=target
+  }
+  useEffect(()=>{if(selection?.type!=='object')selectionAnchor.current=null;else if(multiSelection.length===1)selectionAnchor.current={itemId:selection.itemId,nodeId:selection.nodeId}},[selection,multiSelection])
   const toggle=(id:string)=>setOpen(prev=>{const next=new Set(prev);next.has(id)?next.delete(id):next.add(id);return next})
   const beginRename=(target:ObjectTarget,name:string)=>{setRenaming(target);setRenameValue(name);setContext(null);requestAnimationFrame(()=>renameInput.current?.select())}
   const finishRename=(commit:boolean)=>{if(commit&&renaming)renameObject(renaming.itemId,renaming.nodeId,renameValue);setRenaming(null)}
-  const showContext=(event:MouseEvent,target:ObjectTarget)=>{event.preventDefault();event.stopPropagation();const priorSelection=selection?.type==='object'?{itemId:selection.itemId,nodeId:selection.nodeId}:undefined;select({type:'object',...target});setContext({ ...target,priorSelection,x:Math.max(4,Math.min(event.clientX,window.innerWidth-210)),y:Math.max(4,Math.min(event.clientY,window.innerHeight-250)) })}
+  const showContext=(event:MouseEvent,target:ObjectTarget)=>{event.preventDefault();event.stopPropagation();const priorSelection=selection?.type==='object'?{itemId:selection.itemId,nodeId:selection.nodeId}:undefined;selectObjects([target]);selectionAnchor.current=target;setContext({ ...target,priorSelection,x:Math.max(4,Math.min(event.clientX,window.innerWidth-210)),y:Math.max(4,Math.min(event.clientY,window.innerHeight-250)) })}
   const startDrag=(event:DragEvent,target:ObjectTarget)=>{if(!target.nodeId)return;event.dataTransfer.setData('application/x-archtour-node',JSON.stringify(target));event.dataTransfer.effectAllowed='move'}
   const dragOver=(event:DragEvent)=>{event.preventDefault();event.dataTransfer.dropEffect='move';event.currentTarget.classList.add('drag-over')}
   const dragLeave=(event:DragEvent)=>event.currentTarget.classList.remove('drag-over')
@@ -57,7 +77,7 @@ export default function HierarchyPanel({addEntries,onImport,showPlayer,onToggleP
   const closeContext=()=>setContext(null)
 
   useEffect(()=>{if(!context)return;const close=(event:Event)=>{if(!(event.target as HTMLElement).closest('.hierarchy-context-menu'))closeContext()};const key=(event:KeyboardEvent)=>{if(event.key==='Escape')closeContext()};window.addEventListener('pointerdown',close);window.addEventListener('keydown',key);return()=>{window.removeEventListener('pointerdown',close);window.removeEventListener('keydown',key)}},[context])
-  useEffect(()=>{const onKey=(event:KeyboardEvent)=>{if((event.key==='Delete'||event.key==='Backspace')&&selection?.type==='object'&&!['INPUT','TEXTAREA'].includes((event.target as HTMLElement).tagName)){event.preventDefault();const item=items.find(entry=>entry.id===selection.itemId);const node=selection.nodeId?item?.object.getObjectByProperty('uuid',selection.nodeId):item?.object;if(node&&window.confirm(node.children.length? `Delete "${node.name}" and its ${node.children.length} direct children?`:`Delete "${node.name}"?`))deleteObject(selection.itemId,selection.nodeId)}};window.addEventListener('keydown',onKey);return()=>window.removeEventListener('keydown',onKey)},[selection,items,deleteObject])
+  useEffect(()=>{const onKey=(event:KeyboardEvent)=>{if((event.key==='Delete'||event.key==='Backspace')&&selection?.type==='object'&&!['INPUT','TEXTAREA'].includes((event.target as HTMLElement).tagName)){event.preventDefault();const targets=multiSelection.length?multiSelection:[{itemId:selection.itemId,nodeId:selection.nodeId}];void confirm(`Delete ${targets.length} selected ${targets.length===1?'object':'objects'}?`,'Delete selection').then(accepted=>{if(!accepted)return;const state=useEditor.getState();state.beginEdit();targets.forEach(target=>state.deleteObject(target.itemId,target.nodeId));state.endEdit()})}};window.addEventListener('keydown',onKey);return()=>window.removeEventListener('keydown',onKey)},[selection,multiSelection,confirm])
 
   const seen=useRef(new Set<string>())
   useEffect(()=>{const fresh=items.filter(i=>!seen.current.has(i.object.uuid));if(!fresh.length)return;fresh.forEach(i=>seen.current.add(i.object.uuid));setOpen(prev=>new Set([...prev,...fresh.map(i=>i.object.uuid)]))},[items])
@@ -70,9 +90,9 @@ export default function HierarchyPanel({addEntries,onImport,showPlayer,onToggleP
     const editing=renaming?.itemId===itemId&&renaming.nodeId===node.uuid
     return <div key={node.uuid} role="none">
       {editing?<div className="tree-row tree-rename" style={{paddingLeft:6+depth*12}}><span className="chevron"/><input ref={renameInput} value={renameValue} onChange={e=>setRenameValue(e.target.value)} onBlur={()=>finishRename(true)} onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();finishRename(true)}if(e.key==='Escape'){e.preventDefault();finishRename(false)}}}/></div>
-      :<TreeRow depth={depth} name={name} icon={expandable?<Component size={13}/>:<Box size={13}/>} selected={selection?.type==='object'&&selection.itemId===itemId&&selection.nodeId===node.uuid}
+      :<TreeRow depth={depth} name={name} icon={expandable?<Component size={13}/>:<Box size={13}/>} selected={multiSelection.some(x=>x.itemId===itemId&&x.nodeId===node.uuid)}
         hidden={!node.visible} visible={node.visible} expandable={expandable} expanded={expanded} onToggle={()=>toggle(node.uuid)}
-        onSelect={()=>select({type:'object',...target})} onVisibility={()=>toggleNodeVisibility(node)}
+        onSelect={event=>selectTarget(target,event)} onVisibility={()=>toggleNodeVisibility(node)}
         onRename={()=>beginRename(target,name)} onContextMenu={event=>showContext(event,target)} draggable onDragStart={event=>startDrag(event,target)} onDragOver={dragOver} onDragLeave={dragLeave} onDrop={event=>dropOn(event,target)}/>}
       {expanded&&node.children.map(child=>renderNode(child,itemId,depth+1))}
     </div>
@@ -89,7 +109,7 @@ export default function HierarchyPanel({addEntries,onImport,showPlayer,onToggleP
     contextEntries.push({label:'Duplicate',icon:<Copy size={13}/>,onClick:()=>{duplicateObject(context.itemId,context.nodeId);closeContext()}})
     if(context.nodeId&&contextNode.parent!==items.find(entry=>entry.id===context.itemId)?.object)contextEntries.push({label:'Move to model root',icon:<CornerDownRight size={13}/>,onClick:()=>{reparentObject(context.itemId,context.nodeId!,null);closeContext()}})
     if(canParent&&selectedTarget)contextEntries.push({label:'Make child of selected mesh',icon:<CornerDownRight size={13}/>,onClick:()=>{reparentObject(context.itemId,context.nodeId!,selectedTarget.nodeId);closeContext()}})
-    contextEntries.push({label:'Delete',icon:<Trash2 size={13}/>,danger:true,onClick:()=>{const node=contextNode;if(window.confirm(node.children.length?`Delete "${node.name}" and its hierarchy?`:`Delete "${node.name}"?`))deleteObject(context.itemId,context.nodeId);closeContext()}})
+    contextEntries.push({label:'Delete',icon:<Trash2 size={13}/>,danger:true,onClick:()=>{const node=contextNode;void confirm(node.children.length?`Delete "${node.name}" and its hierarchy?`:`Delete "${node.name}"?`,'Delete object').then(accepted=>{if(accepted)deleteObject(context.itemId,context.nodeId);closeContext()})}})
   }
 
   return <aside className="panel left" aria-label="Scene hierarchy">
@@ -97,6 +117,8 @@ export default function HierarchyPanel({addEntries,onImport,showPlayer,onToggleP
     <div className="search"><Search size={13}/><input value={query} placeholder="Search" aria-label="Search scene objects" onChange={e=>setQuery(e.target.value)} onKeyDown={e=>{if(e.key==='Escape'){setQuery('');e.currentTarget.blur()}}} id="scene-search"/>{query&&<IconButton label="Clear search" onClick={()=>setQuery('')}><X size={12}/></IconButton>}</div>
     <div className="tree" role="tree">
       {shows('Scene settings')&&<TreeRow depth={0} name="Scene settings" icon={<Globe size={13}/>} selected={!selection} onSelect={()=>select(null)}/>}
+      {shows('Hotspots')&&<TreeRow depth={0} name="Hotspots" icon={<MapPin size={13}/>} selected={selection?.type==='hotspots'} onSelect={()=>select({type:'hotspots'})}/>}
+      {hotspots.filter(h=>!needle||h.title.toLowerCase().includes(needle)).map(h=><TreeRow key={h.id} depth={1} name={h.title||'Untitled hotspot'} icon={<MapPin size={12}/>} selected={selection?.type==='hotspot'&&selection.id===h.id} onSelect={()=>select({type:'hotspot',id:h.id})}/>)}
       {shows('Player start')&&<TreeRow depth={0} name="Player start" icon={<UserRound size={13}/>} selected={selection?.type==='spawn'} onSelect={()=>select({type:'spawn'})} visible={showPlayer} onVisibility={onTogglePlayer}/>}
       {shows('Camera A')&&<TreeRow depth={0} name="Camera A" icon={<Camera size={13}/>} selected={selection?.type==='camera'&&selection.id==='camera-a'} onSelect={()=>select({type:'camera',id:'camera-a'})}/>}
       {shows('Camera B')&&<TreeRow depth={0} name="Camera B" icon={<Camera size={13}/>} selected={selection?.type==='camera'&&selection.id==='camera-b'} onSelect={()=>select({type:'camera',id:'camera-b'})}/>}
@@ -105,12 +127,12 @@ export default function HierarchyPanel({addEntries,onImport,showPlayer,onToggleP
       {shownItems.map(item=>{const target={itemId:item.id,nodeId:null},expanded=matches?true:open.has(item.object.uuid),expandable=item.object.children.length>0,editing=renaming?.itemId===item.id&&renaming.nodeId===null
         return <div key={item.id} role="none">
           {editing?<div className="tree-row tree-rename"><span className="chevron"/><input ref={renameInput} value={renameValue} onChange={e=>setRenameValue(e.target.value)} onBlur={()=>finishRename(true)} onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();finishRename(true)}if(e.key==='Escape'){e.preventDefault();finishRename(false)}}}/></div>
-          :<TreeRow depth={0} name={item.name} icon={<Component size={13}/>} hidden={!item.visible} visible={item.visible} selected={selection?.type==='object'&&selection.itemId===item.id&&!selection.nodeId}
-            expandable={expandable} expanded={expanded} onToggle={()=>toggle(item.object.uuid)} onSelect={()=>select({type:'object',...target})}
+          :<TreeRow depth={0} name={item.name} icon={<Component size={13}/>} hidden={!item.visible} visible={item.visible} selected={multiSelection.some(x=>x.itemId===item.id&&!x.nodeId)}
+            expandable={expandable} expanded={expanded} onToggle={()=>toggle(item.object.uuid)} onSelect={event=>selectTarget(target,event)}
             onVisibility={()=>toggleVisibility(item.id)} onRename={()=>beginRename(target,item.name)} onContextMenu={event=>showContext(event,target)} onDragOver={dragOver} onDragLeave={dragLeave} onDrop={event=>dropOn(event,target)}/>}
           {expanded&&item.object.children.map(child=>renderNode(child,item.id,1))}
         </div>})}
-      {needle&&!shownItems.length&&!shownLights.length&&!shows('Scene settings')&&!shows('Player start')&&<p className="hint pad">Nothing matches “{query}”.</p>}
+      {needle&&!shownItems.length&&!shownLights.length&&!hotspots.some(h=>h.title.toLowerCase().includes(needle))&&!shows('Scene settings')&&!shows('Hotspots')&&!shows('Player start')&&<p className="hint pad">Nothing matches “{query}”.</p>}
       {!needle&&!items.length&&<div className="pad"><p className="hint">No models yet.</p><button type="button" className="btn block" onClick={onImport}><FileUp size={13}/>Import GLB / GLTF</button></div>}
     </div>
     {context&&contextNode&&<div className="hierarchy-context-menu" role="menu" style={{left:context.x,top:context.y}} onContextMenu={e=>e.preventDefault()}>

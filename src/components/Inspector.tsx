@@ -1,5 +1,5 @@
 import type * as THREE from 'three'
-import { Box, Camera, Component, Eye, FileUp, Globe, Lightbulb, Plus, Trash2, UserRound } from 'lucide-react'
+import { Box, Camera, Component, Eye, FileUp, Globe, Lightbulb, MapPin, Plus, Trash2, UserRound } from 'lucide-react'
 import { useEditor } from '../store'
 import { ColorField, IconButton, NumberField, Row, Section, Select, Slider, Toggle } from '../ui/controls'
 import { nodeName } from '../visibility'
@@ -25,7 +25,7 @@ export interface InspectorProps {
   onImportEnvironment: () => void
   onUseViewAsStart: () => void
   onLookThroughStart: () => void
-  onCreateHotspot: (item: SceneItem, node: THREE.Object3D) => void
+  onCreateHotspot: () => void
 }
 
 function EditScope({ children }: { children: React.ReactNode }) {
@@ -46,10 +46,9 @@ function Vector({ label, values, step, precision, onChange }: { label: string; v
   </div>
 }
 
-function ObjectInspector({ item, node, onCreateHotspot }: { item: SceneItem; node: THREE.Object3D; onCreateHotspot: InspectorProps['onCreateHotspot'] }) {
+function ObjectInspector({ item, node }: { item: SceneItem; node: THREE.Object3D }) {
   const isRoot = node === item.object
-  const hotspots = useEditor(s => s.hotspots).filter(h => h.objectId === item.id)
-  const { setNodeTransform, toggleVisibility, toggleNodeVisibility, setNodeCollider, updateHotspot, removeHotspot } = useEditor.getState()
+  const { setNodeTransform, toggleVisibility, toggleNodeVisibility, setNodeCollider } = useEditor.getState()
   const r = node.rotation, deg = 180 / Math.PI
   return <>
     <Header icon={node.children.length ? <Component size={14}/> : <Box size={14}/>} title={isRoot ? item.name : nodeName(node)} kind={isRoot ? 'Model' : node.type}/>
@@ -68,23 +67,7 @@ function ObjectInspector({ item, node, onCreateHotspot }: { item: SceneItem; nod
         {enabled && <Row label="Shape"><Select label="Collider shape" value={kind} options={COLLIDERS} onChange={value => setNodeCollider(item.id,node,value,true)}/></Row>}
         <p className="hint">This object and its descendants use this collider. Enable a collider on an individual mesh to replace any ancestor collider. Triangle mesh is recommended for architectural surfaces.</p>
       </Section> })()}
-      {isRoot && <>
-
-      <Section key={hotspots.length ? "some" : "none"} title="Hotspots" meta={hotspots.length} defaultOpen={hotspots.length > 0}
-        action={<IconButton label="Add hotspot at object center" onClick={() => onCreateHotspot(item, node)}><Plus size={14}/></IconButton>}>
-        {!hotspots.length && <p className="hint">Visitor-facing info or link markers.</p>}
-        {hotspots.map(h => <div className="group" key={h.id}>
-          <div className="group-head">
-            <input className="input" aria-label="Marker title" value={h.title} onChange={e => updateHotspot(h.id, { title: e.target.value })}/>
-            <IconButton label="Remove hotspot" onClick={() => removeHotspot(h.id)}><Trash2 size={13}/></IconButton>
-          </div>
-          <textarea className="input" aria-label="Description" rows={3} value={h.description} onChange={e => updateHotspot(h.id, { description: e.target.value })}/>
-          <Select<TourHotspot['action']> label="Hotspot action" value={h.action} options={[['info','Show information'],['url','Open external link']]} onChange={action => updateHotspot(h.id, { action })}/>
-          {h.action === 'url' && <input className="input" aria-label="Destination URL" type="url" placeholder="https://" value={h.url ?? ''} onChange={e => updateHotspot(h.id, { url: e.target.value })}/>}
-        </div>)}
-      </Section>
-      </>}
-    </>}
+   </>}
   </>
 }
 
@@ -117,7 +100,9 @@ function SpawnInspector({ spawn, playerStart, setPlayerStart, onUseViewAsStart, 
     <Section title="Player capsule">
       <Vector label="Feet position" values={playerStart.capsulePosition ?? playerStart.position}
         onChange={(axis,value)=>setPlayerStart(v=>({...v,capsulePosition:(v.capsulePosition??v.position).map((n,i)=>i===axis?value:n) as PlayerStart['position']}))}/>
-      <p className="hint">This controls the physics capsule spawn. Camera A and Camera B have independent transforms in the hierarchy.</p>
+      <Row label="Width"><NumberField label="Player width" min={.3} max={1.5} step={.05} value={playerStart.capsuleWidth ?? .64} onChange={capsuleWidth => setPlayerStart(v => ({...v,capsuleWidth,capsuleHeight:Math.max(v.capsuleHeight ?? 1.8,capsuleWidth+.02)}))}/></Row>
+      <Row label="Height"><NumberField label="Player height" min={(playerStart.capsuleWidth ?? .64)+.02} max={3.5} step={.05} value={playerStart.capsuleHeight ?? 1.8} onChange={capsuleHeight => setPlayerStart(v => ({...v,capsuleHeight:Math.max(capsuleHeight,(v.capsuleWidth ?? .64)+.02)}))}/></Row>
+      <p className="hint">Dimensions are shared by the editor preview, spawn clearance checks, physics capsule, and exported tour. Height must be greater than width.</p>
     </Section>
     <Section title="Camera assignment">
       <Row label="First-person camera"><Select<CameraId> label="First-person camera" value={(playerStart.cameraRoles ?? DEFAULT_CAMERA_ROLES).firstPerson} options={[[ 'camera-a','Camera A' ],[ 'camera-b','Camera B' ]]} onChange={firstPerson => setPlayerStart(v => { const roles=v.cameraRoles ?? DEFAULT_CAMERA_ROLES; return { ...v, cameraRoles:{ firstPerson, thirdPerson:roles.thirdPerson===firstPerson ? (firstPerson==='camera-a'?'camera-b':'camera-a') : roles.thirdPerson } } })}/></Row>
@@ -155,6 +140,47 @@ function CameraInspector({ id, playerStart, setPlayerStart }: { id: CameraId; pl
   </>
 }
 
+function HotspotsInspector({ onCreateHotspot }: { onCreateHotspot: () => void }) {
+  const hotspots = useEditor(s => s.hotspots)
+  const updateHotspot = useEditor(s => s.updateHotspot)
+  const removeHotspot = useEditor(s => s.removeHotspot)
+  return <>
+    <Header icon={<MapPin size={14}/>} title="Hotspots" kind="Global"/>
+    <Section title="World-space markers" meta={hotspots.length} action={<IconButton label="Add hotspot at current view target" onClick={onCreateHotspot}><Plus size={14}/></IconButton>}>
+      {!hotspots.length && <p className="hint">No hotspots yet. Add one to place an independent marker in the 3D scene.</p>}
+      {hotspots.map(h => <div className="group" key={h.id}>
+        <div className="group-head">
+          <input className="input" aria-label="Hotspot title" value={h.title} onChange={e => updateHotspot(h.id,{title:e.target.value})}/>
+          <IconButton label="Select hotspot" onClick={() => useEditor.getState().select({type:'hotspot',id:h.id})}><MapPin size={13}/></IconButton>
+          <IconButton label="Remove hotspot" onClick={() => removeHotspot(h.id)}><Trash2 size={13}/></IconButton>
+        </div>
+        <textarea className="input" aria-label="Description" rows={3} value={h.description} onChange={e => updateHotspot(h.id,{description:e.target.value})}/>
+        <Select<TourHotspot['action']> label="Hotspot action" value={h.action} options={[['info','Show information'],['url','Open external link']]} onChange={action => updateHotspot(h.id,{action})}/>
+        {h.action==='url' && <input className="input" aria-label="Destination URL" type="url" placeholder="https://" value={h.url??''} onChange={e => updateHotspot(h.id,{url:e.target.value})}/>}
+        <Vector label="Position" values={h.position} onChange={(axis,value)=>updateHotspot(h.id,{position:h.position.map((n,i)=>i===axis?value:n) as TourHotspot['position']})}/>
+      </div>)}
+    </Section>
+  </>
+}
+function HotspotInspector({ id, onCreateHotspot }: { id: string; onCreateHotspot: () => void }) {
+  const hotspot = useEditor(s => s.hotspots.find(h => h.id === id))
+  const updateHotspot = useEditor(s => s.updateHotspot), removeHotspot = useEditor(s => s.removeHotspot)
+  if (!hotspot) return <HotspotsInspector onCreateHotspot={onCreateHotspot}/>
+  return <>
+    <Header icon={<MapPin size={14}/>} title={hotspot.title || 'Hotspot'} kind="World marker"/>
+    <Section title="Content">
+      <Row label="Title"><input className="input" value={hotspot.title} aria-label="Hotspot title" onChange={e=>updateHotspot(id,{title:e.target.value})}/></Row>
+      <textarea className="input" rows={4} aria-label="Hotspot description" value={hotspot.description} onChange={e=>updateHotspot(id,{description:e.target.value})}/>
+      <Row label="Action"><Select<TourHotspot['action']> label="Hotspot action" value={hotspot.action} options={[['info','Show information'],['url','Open external link']]} onChange={action=>updateHotspot(id,{action})}/></Row>
+      {hotspot.action==='url'&&<input className="input" aria-label="Destination URL" type="url" placeholder="https://" value={hotspot.url??''} onChange={e=>updateHotspot(id,{url:e.target.value})}/>}
+    </Section>
+    <Section title="World position">
+      <Vector label="Position" values={hotspot.position} onChange={(axis,value)=>updateHotspot(id,{position:hotspot.position.map((n,i)=>i===axis?value:n) as TourHotspot['position']})}/>
+    </Section>
+    <button type="button" className="btn block ghost" onClick={()=>removeHotspot(id)}><Trash2 size={13}/>Delete hotspot</button>
+  </>
+}
+
 function SceneInspector({ drawMode, setDrawMode, culling, setCulling, onImportEnvironment }: InspectorProps) {
   const environment = useEditor(s => s.environment), setEnvironment = useEditor(s => s.setEnvironment)
   return <>
@@ -181,10 +207,12 @@ function SceneInspector({ drawMode, setDrawMode, culling, setCulling, onImportEn
 }
 
 export default function Inspector(props: InspectorProps) {
-  const selection = useEditor(s => s.selection), items = useEditor(s => s.items), lights = useEditor(s => s.lights)
+  const selection = useEditor(s => s.selection), items = useEditor(s => s.items), lights = useEditor(s => s.lights), multiSelection = useEditor(s => s.multiSelection)
   useEditor(s => s.revision)
   let body = <SceneInspector {...props}/>
   if (selection?.type === 'spawn') body = <SpawnInspector {...props}/>
+  if (selection?.type === 'hotspots') body = <HotspotsInspector onCreateHotspot={props.onCreateHotspot}/>
+  if (selection?.type === 'hotspot') body = <HotspotInspector id={selection.id} onCreateHotspot={props.onCreateHotspot}/>
   if (selection?.type === 'camera') body = <CameraInspector id={selection.id} playerStart={props.playerStart} setPlayerStart={props.setPlayerStart}/>
   if (selection?.type === 'light') {
     const light = lights.find(l => l.id === selection.id)
@@ -193,7 +221,8 @@ export default function Inspector(props: InspectorProps) {
   if (selection?.type === 'object') {
     const item = items.find(i => i.id === selection.itemId)
     const node = item && (selection.nodeId ? item.object.getObjectByProperty('uuid', selection.nodeId) : item.object)
-    if (item && node) body = <ObjectInspector key={node.uuid} item={item} node={node} onCreateHotspot={props.onCreateHotspot}/>
+    if (item && node) body = <ObjectInspector key={node.uuid} item={item} node={node}/>
   }
+  if (multiSelection.length > 1) body = <><Header icon={<Component size={14}/>} title={`${multiSelection.length} objects selected`} kind="Multi-selection"/><Section title="Transform"><p className="hint">Use the viewport gizmo to move, rotate, or scale the selection together. Hold Ctrl or Shift while selecting more objects in the hierarchy.</p></Section></>
   return <aside className="panel right" aria-label="Inspector"><EditScope>{body}</EditScope></aside>
 }

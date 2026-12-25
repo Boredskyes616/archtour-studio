@@ -37,7 +37,8 @@ export interface EnvironmentSettings {
 }
 export interface TourHotspot {
   id: string
-  objectId: string
+  /** Legacy model association; hotspots are now independent world-space objects. */
+  objectId?: string
   title: string
   description: string
   action: HotspotAction
