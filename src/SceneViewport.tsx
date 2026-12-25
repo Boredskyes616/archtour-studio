@@ -110,8 +110,8 @@ function ColliderBody({item}:{item:SceneItem}) {
   return <RigidBody type="fixed" colliders={false} position={geometry.position} rotation={geometry.rotation}>
     {collider.kind==='sphere' ? <BallCollider args={[radius]} position={geometry.center}/> :
      collider.kind==='capsule' ? <CapsuleCollider args={[Math.max(0,geometry.half[1]-Math.min(geometry.half[0],geometry.half[2])),Math.min(geometry.half[0],geometry.half[2])]} position={geometry.center}/> :
-     collider.kind==='convexHull' && geometry.vertices.length>=12 ? <ConvexHullCollider args={[geometry.vertices]} position={geometry.center}/> :
-     collider.kind==='trimesh' && geometry.vertices.length>=9 && geometry.indices.length>=3 ? <TrimeshCollider args={[geometry.vertices,geometry.indices]} position={geometry.center}/> :
+     collider.kind==='convexHull' && geometry.vertices.length>=12 ? <ConvexHullCollider args={[geometry.vertices]}/> :
+     collider.kind==='trimesh' && geometry.vertices.length>=9 && geometry.indices.length>=3 ? <TrimeshCollider args={[geometry.vertices,geometry.indices]}/> :
      <CuboidCollider args={geometry.half} position={geometry.center}/>}
   </RigidBody>
 }
@@ -128,7 +128,7 @@ function SceneContents({mode,snap}:{mode:'translate'|'rotate'|'scale';snap:boole
     <Suspense fallback={null}>{lights.map(light => <LightObject key={light.id} light={light}/>)}</Suspense>
     <mesh rotation={[-Math.PI/2,0,0]} position={[0,-.015,0]} receiveShadow><planeGeometry args={[500,500]}/><meshStandardMaterial color="#282c32" roughness={.9}/></mesh>
     {items.map(item => <ImportedObject key={item.id} item={item}/>)}
-    <Physics gravity={[0,-9.81,0]}>{items.filter(item=>item.collider?.enabled).map(item=><ColliderBody key={item.id} item={item}/>)}</Physics>
+    <Physics gravity={[0,-9.81,0]} debug={items.some(item=>item.collider?.enabled)}>{items.filter(item=>item.collider?.enabled).map(item=><ColliderBody key={item.id} item={item}/>)}</Physics>
     {selected && <TransformControls object={selected.object} mode={mode} translationSnap={snap?0.25:undefined} rotationSnap={snap?Math.PI/12:undefined} scaleSnap={snap?0.1:undefined} onMouseDown={beginTransform} onMouseUp={endTransform}/>}
     <OrbitControls makeDefault/>
   </>
