@@ -25,5 +25,15 @@ export const PLAYER = {
   fixedStep: 1 / 60,
 } as const
 
+export type PlayerDimensions = { width: number; height: number }
+export const DEFAULT_PLAYER_DIMENSIONS: PlayerDimensions = { width: PLAYER.radius * 2, height: PLAYER.height }
+export function normalizePlayerDimensions(value?: Partial<PlayerDimensions>): PlayerDimensions {
+  const width = Math.min(1.5, Math.max(.3, Number.isFinite(value?.width) ? value!.width! : DEFAULT_PLAYER_DIMENSIONS.width))
+  const height = Math.min(3.5, Math.max(width + .02, Number.isFinite(value?.height) ? value!.height! : DEFAULT_PLAYER_DIMENSIONS.height))
+  return { width, height }
+}
+export const playerRadius = (dimensions?: Partial<PlayerDimensions>) => normalizePlayerDimensions(dimensions).width / 2
+export const playerHalfHeight = (dimensions?: Partial<PlayerDimensions>) => normalizePlayerDimensions(dimensions).height / 2 - playerRadius(dimensions)
+export const playerEyeHeight = (dimensions?: Partial<PlayerDimensions>) => normalizePlayerDimensions(dimensions).height * (PLAYER.eyeHeight / PLAYER.height)
 export const capsuleHalfHeight = PLAYER.height / 2 - PLAYER.radius
 export const jumpSpeed = Math.sqrt(2 * PLAYER.gravity * PLAYER.jumpHeight)
