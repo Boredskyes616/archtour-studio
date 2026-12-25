@@ -31,7 +31,7 @@ function outlinePoints() {
 }
 
 /** Editor-only. It is not part of any imported model, so it never reaches project files or tours. */
-export default function PlayerCapsule({ feet }: { feet: [number, number, number] }) {
+export default function PlayerCapsule({ feet, onObjectReady }: { feet: [number, number, number]; onObjectReady?: (object: THREE.Group | null) => void }) {
   const selected = useEditor(s => s.selection?.type === 'spawn')
   const { body, outline, lines } = useMemo(() => {
     const body = new THREE.MeshBasicMaterial({ color: ACCENT, transparent: true, depthWrite: false, toneMapped: false })
@@ -44,7 +44,7 @@ export default function PlayerCapsule({ feet }: { feet: [number, number, number]
   useEffect(() => () => { body.dispose(); lines.dispose(); outline.dispose() }, [body, lines, outline])
   body.opacity = selected ? .32 : .18
   lines.opacity = selected ? .9 : .45
-  return <group position={feet}>
+  return <group ref={onObjectReady} position={feet}>
     <mesh position={[0, PLAYER.height / 2, 0]} material={body} renderOrder={10}
       onClick={(e: ThreeEvent<MouseEvent>) => { if (e.delta < 4) { e.stopPropagation(); useEditor.getState().select({ type: 'spawn' }) } }}>
       <capsuleGeometry args={[PLAYER.radius, capsuleHalfHeight * 2, 8, 32]}/>
