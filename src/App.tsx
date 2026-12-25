@@ -4,6 +4,7 @@ import { zipSync, unzipSync, strToU8, strFromU8 } from 'fflate'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { RGBELoader } from 'three/addons/loaders/RGBELoader.js'
 import { EXRLoader } from 'three/addons/loaders/EXRLoader.js'
+import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js'
 import { Box, Eye, EyeOff, FileUp, FolderOpen, Grid2X2, Lightbulb, Plus, Settings2, Sun, WandSparkles, Undo2, Redo2, Save, ArrowUpRight, Command } from 'lucide-react'
 import SceneViewport from './SceneViewport'
 import MaterialInspector from './MaterialInspector'
@@ -73,28 +74,39 @@ export default function App() {
     addLight(light)
     setStatus('Light added')
   }
-  function saveProject() {
-    const files: Record<string, Uint8Array> = {}
-    const project = {
-      format: 'archtour-project', schemaVersion: 1, name: 'Untitled Architectural Tour',
-      objects: items.map(({id,name,visible,collider,object,assetData,assetFileName}) => {
-        const assetPath = assetData ? `assets/models/${id}-${(assetFileName || 'model.glb').replace(/[^a-zA-Z0-9._-]/g,'_')}` : null
-        if (assetPath && assetData) files[assetPath] = assetData
-        return { id,name,visible,collider,assetPath,transform:{position:object.position.toArray(),quaternion:object.quaternion.toArray(),scale:object.scale.toArray()} }
-      }),
-      lights,
-      environment: { name:environment.name,backgroundVisible:environment.backgroundVisible,intensity:environment.intensity,rotation:environment.rotation,assetPath:null as string|null }
+  async function saveProject() {
+    setStatus('Packaging project assets…')
+    try {
+      const files: Record<string, Uint8Array> = {}
+      const exporter = new GLTFExporter()
+      const objects = await Promise.all(items.map(async item => {
+        const exported = await exporter.parseAsync(item.object,{binary:true})
+        if (!(exported instanceof ArrayBuffer)) throw new Error(`Could not package ${item.name} as GLB`)
+        const assetData = new Uint8Array(exported)
+        const assetPath = `assets/models/${item.id}.glb`
+        files[assetPath] = assetData
+        return { id:item.id,name:item.name,visible:item.visible,collider:item.collider,assetPath,transform:{position:item.object.position.toArray(),quaternion:item.object.quaternion.toArray(),scale:item.object.scale.toArray()} }
+      }))
+      const project = {
+        format:'archtour-project',schemaVersion:1,name:'Untitled Architectural Tour',
+        objects,lights,
+        environment:{name:environment.name,backgroundVisible:environment.backgroundVisible,intensity:environment.intensity,rotation:environment.rotation,assetPath:null as string|null}
+      }
+      if (environment.sourceData) {
+        project.environment.assetPath = `assets/environments/${(environment.sourceFileName || 'environment.hdr').replace(/[^a-zA-Z0-9._-]/g,'_')}`
+        files[project.environment.assetPath] = environment.sourceData
+      }
+      files['project.json'] = strToU8(JSON.stringify(project,null,2))
+      const archive = zipSync(files,{level:6})
+      const blob = new Blob([archive.slice().buffer as ArrayBuffer],{type:'application/zip'})
+      const url = URL.createObjectURL(blob), a = document.createElement('a')
+      a.href=url; a.download='archtour-project.archtour'; a.click()
+      setTimeout(()=>URL.revokeObjectURL(url),1000)
+      setStatus('Project archive saved')
+    } catch (error) {
+      console.error(error)
+      setStatus(error instanceof Error ? `Project save failed: ${error.message}` : 'Project save failed')
     }
-    if (environment.sourceData) {
-      project.environment.assetPath = `assets/environments/${(environment.sourceFileName || 'environment.hdr').replace(/[^a-zA-Z0-9._-]/g,'_')}`
-      files[project.environment.assetPath] = environment.sourceData
-    }
-    files['project.json'] = strToU8(JSON.stringify(project,null,2))
-    const archive = zipSync(files,{level:6})
-    const blob = new Blob([archive.slice().buffer as ArrayBuffer],{type:'application/zip'}), url = URL.createObjectURL(blob)
-    const a = document.createElement('a'); a.href=url; a.download='archtour-project.archtour'; a.click()
-    setTimeout(()=>URL.revokeObjectURL(url),1000)
-    setStatus('Project archive saved')
   }
   async function openProject(file?: File) {
     if (!file) return
