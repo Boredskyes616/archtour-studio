@@ -4,7 +4,7 @@ export const PLAYER = {
   height: 1.8,
   eyeHeight: 1.52,
 
-  walkSpeed: 2.6,
+  walkSpeed: 4.5,
   /** How quickly horizontal velocity approaches the input / returns to rest (per second). */
   acceleration: 14,
   damping: 18,

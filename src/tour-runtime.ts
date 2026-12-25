@@ -128,33 +128,29 @@ canvas!.addEventListener('pointerdown',event=>{
 })
 canvas!.addEventListener('pointermove',event=>{
   if(event.pointerId!==lookPointer||activeCamera!==firstPersonCamera)return
-  yaw-=(event.clientX-lastLookX)*.0035
-  pitch=THREE.MathUtils.clamp(pitch-(event.clientY-lastLookY)*.0035,-1.45,1.45)
+  yaw-=(event.clientX-lastLookX)*.0028
+  pitch=THREE.MathUtils.clamp(pitch-(event.clientY-lastLookY)*.0028,-1.48,1.48)
   lastLookX=event.clientX;lastLookY=event.clientY
 })
 const releaseLook=(event:PointerEvent)=>{if(event.pointerId===lookPointer)lookPointer=null}
 canvas!.addEventListener('pointerup',releaseLook)
 canvas!.addEventListener('pointercancel',releaseLook)
 async function startWalking(colliders:ColliderEntry[]){
-  canvas!.dataset.mode='free'
-  if(!colliders.length)return false
   await RAPIER.init()
-  const startPosition=data.playerStart?.capsulePosition??data.playerStart?.position??[8,6,10]
-  const cameraStart=firstPersonData.position,target=firstPersonData.target
   const {world,count}=buildWorld(colliders)
-  const spawn=resolveSpawn(world,count,startPosition)
+  const savedPosition=data.playerStart?.capsulePosition??data.playerStart?.position??[8,6,10]
+  const savedFeet:[number,number,number]=[savedPosition[0],savedPosition[1]-PLAYER.eyeHeight,savedPosition[2]]
+  const spawn=count?resolveSpawn(world,count,savedPosition):{status:'no-colliders' as const,feet:null}
+  const feet=spawn.feet??savedFeet
   canvas!.dataset.spawn=spawn.status
-  if(!spawn.feet){world.free();return false}
-  player=createPlayer(world,spawn.feet)
-  currentFeet.fromArray(spawn.feet);previousFeet.copy(currentFeet)
-  // In walking mode the camera is owned by the physics character, not by the
-  // editor's free camera position. Keep only the saved look direction; carrying
-  // the editor camera's positional offset makes the visitor appear to fly away.
-  firstPersonCamera.position.set(spawn.feet[0],spawn.feet[1]+PLAYER.eyeHeight,spawn.feet[2])
-  const look=new THREE.Vector3(...target).sub(new THREE.Vector3(...cameraStart))
+  player=createPlayer(world,feet)
+  currentFeet.fromArray(feet);previousFeet.copy(currentFeet)
+  const look=new THREE.Vector3(...initialCameraTarget).sub(new THREE.Vector3(...initialCameraPosition))
   if(look.lengthSq()>1e-6){yaw=Math.atan2(-look.x,-look.z);pitch=Math.atan2(look.y,Math.hypot(look.x,look.z))}
   controls.enabled=false
-  firstPersonCamera.rotation.order='YXZ';firstPersonCamera.rotation.set(pitch,yaw,0);firstPersonCamera.fov=PLAYER.fieldOfView;firstPersonCamera.updateProjectionMatrix()
+  firstPersonCamera.position.set(feet[0],feet[1]+PLAYER.eyeHeight,feet[2])
+  firstPersonCamera.rotation.order='YXZ';firstPersonCamera.rotation.set(pitch,yaw,0)
+  firstPersonCamera.fov=PLAYER.fieldOfView;firstPersonCamera.updateProjectionMatrix()
   activeCamera=firstPersonCamera
   canvas!.dataset.mode='walk';canvas!.style.touchAction='none'
   const help=document.querySelector<HTMLElement>('#tour-help')
@@ -183,18 +179,6 @@ function walk(delta:number){
   firstPersonCamera.position.y+=PLAYER.eyeHeight
   firstPersonCamera.rotation.set(pitch,yaw,0)
   canvas!.dataset.player=[...currentFeet.toArray().map(n=>n.toFixed(3)),player.grounded?1:0].join(',')
-}
-function walkFree(delta:number){
-  const down=(dir:string,...keys:string[])=>pressed.has(dir)||keys.some(key=>moveKeys.has(key))
-  const forward=(down('up','w','arrowup')?1:0)-(down('down','s','arrowdown')?1:0)
-  const strafe=(down('right','d','arrowright')?1:0)-(down('left','a','arrowleft')?1:0)
-  const length=Math.hypot(forward,strafe)||1
-  const speed=PLAYER.walkSpeed*delta
-  firstPersonCamera.position.x+=(-Math.sin(yaw)*forward+Math.cos(yaw)*strafe)/length*speed
-  firstPersonCamera.position.z+=(-Math.cos(yaw)*forward-Math.sin(yaw)*strafe)/length*speed
-  firstPersonCamera.rotation.order='YXZ'
-  firstPersonCamera.rotation.set(pitch,yaw,0)
-  canvas!.dataset.mode='free-walk'
 }
 // The editor draw mode selected at export time, carried into the tour.
 let depthMaterial: THREE.Material | null = null
@@ -238,30 +222,15 @@ async function start(){
       markers.push({marker,vector:new THREE.Vector3(...hotspot.position)})
     }
     configureDrawMode()
-    const walking=await startWalking(colliders)
-    if(walking){
-      cameraToggle.textContent='Orbit camera'
-      canvas!.dataset.mode='walk'
-    }else{
-      // If there is no usable floor collider, keep first-person navigation available
-      // as a collision-free fallback rather than disabling visitor controls.
-      const fallbackFeet=data.playerStart?.capsulePosition??data.playerStart?.position??[8,6,10]
-      firstPersonCamera.position.set(fallbackFeet[0],fallbackFeet[1]+PLAYER.eyeHeight,fallbackFeet[2])
-      const look=new THREE.Vector3(...initialCameraTarget).sub(new THREE.Vector3(...initialCameraPosition))
-      if(look.lengthSq()>1e-6){yaw=Math.atan2(-look.x,-look.z);pitch=Math.atan2(look.y,Math.hypot(look.x,look.z))}
-      firstPersonCamera.rotation.order='YXZ'
-      firstPersonCamera.rotation.set(pitch,yaw,0)
-      firstPersonCamera.fov=PLAYER.fieldOfView
-      firstPersonCamera.updateProjectionMatrix()
-    }
+    await startWalking(colliders)
     if(loading)loading.remove()
     const bounds=new THREE.Box3().setFromObject(scene)
     if(!bounds.isEmpty()){
       const center=bounds.getCenter(new THREE.Vector3()),size=bounds.getSize(new THREE.Vector3())
       const fitDistance=Math.max(size.x,size.y,size.z)*1.45
-      if (!data.playerStart && !walking) { controls.target.copy(center); camera.position.set(center.x+fitDistance,center.y+fitDistance*.65,center.z+fitDistance) }
+      if (!data.playerStart) { controls.target.copy(center); camera.position.set(center.x+fitDistance,center.y+fitDistance*.65,center.z+fitDistance) }
       const clipDistance=Math.max(fitDistance,camera.position.distanceTo(center))
-      for(const viewCamera of [firstPersonCamera,thirdPersonCamera]){viewCamera.near=walking?.03:Math.max(.02,clipDistance/100);viewCamera.far=Math.max(clipDistance*4,viewCamera.position.distanceTo(center)+size.length()*1.5,100);viewCamera.updateProjectionMatrix()}
+      for(const viewCamera of [firstPersonCamera,thirdPersonCamera]){viewCamera.near=Math.max(.02,clipDistance/100);viewCamera.far=Math.max(clipDistance*4,viewCamera.position.distanceTo(center)+size.length()*1.5,100);viewCamera.updateProjectionMatrix()}
     }
   }catch(error){
     console.error(error);if(loading)loading.remove()
@@ -272,20 +241,17 @@ const resize=()=>{const width=canvas.clientWidth||window.innerWidth,height=canva
 window.addEventListener('resize',resize)
 resize()
 const mobilePad=document.createElement('div');mobilePad.id='tour-mobile-pad';mobilePad.innerHTML='<button data-dir="up" aria-label="Move forward">▲</button><div><button data-dir="left" aria-label="Move left">◀</button><button data-dir="down" aria-label="Move backward">▼</button><button data-dir="right" aria-label="Move right">▶</button></div>';document.body.append(mobilePad)
-const cameraToggle=document.createElement('button');cameraToggle.id='tour-camera-toggle';cameraToggle.type='button';cameraToggle.textContent='First person';cameraToggle.setAttribute('aria-label','Switch between first-person and orbit cameras');cameraToggle.style.cssText='position:fixed;right:18px;top:18px;z-index:6;border:1px solid #ffffff55;border-radius:12px;padding:10px 14px;background:#15171dcc;color:white;font:600 12px system-ui;backdrop-filter:blur(14px);cursor:pointer';document.body.append(cameraToggle);cameraToggle.addEventListener('click',()=>{
-  activeCamera=activeCamera===firstPersonCamera?thirdPersonCamera:firstPersonCamera
-  controls.enabled=activeCamera===thirdPersonCamera
-  cameraToggle.textContent=activeCamera===firstPersonCamera?'Orbit camera':'First person'
-  canvas!.dataset.mode=activeCamera===firstPersonCamera?(player?'walk':'free-walk'):'orbit'
-  if(activeCamera===firstPersonCamera)firstPersonCamera.rotation.set(pitch,yaw,0)
-  const help=document.querySelector<HTMLElement>('#tour-help')
-  if(help)help.textContent=activeCamera===firstPersonCamera
-    ?(player?'Drag to look · WASD or arrows to move · Space to jump':'Drag to look · WASD or arrows to move')
-    :'Drag to orbit · Right-drag to pan · Scroll to zoom · WASD to move'
-});
+const cameraModeDock=document.createElement('div');cameraModeDock.id='tour-camera-modes';cameraModeDock.style.cssText='position:fixed;right:18px;top:18px;z-index:6;display:flex;align-items:center;gap:3px;padding:4px;border:1px solid #ffffff24;border-radius:12px;background:#171719e8;backdrop-filter:blur(14px);box-shadow:0 8px 28px #0005';
+const modeButtonStyle='min-height:34px;display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:0 9px;border:0;border-radius:8px;background:transparent;color:#d7d7dc;font:600 11px system-ui;cursor:pointer';
+const orbitModeButton=document.createElement('button');orbitModeButton.type='button';orbitModeButton.style.cssText=modeButtonStyle;orbitModeButton.setAttribute('aria-label','Orbit camera');orbitModeButton.innerHTML='<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8.5h18v11H3z"/><path d="m7 8.5 1.5-3h7l1.5 3"/><circle cx="12" cy="14" r="3.5"/></svg><span>Orbit</span>';
+const firstPersonModeButton=document.createElement('button');firstPersonModeButton.type='button';firstPersonModeButton.style.cssText=modeButtonStyle;firstPersonModeButton.setAttribute('aria-label','First-person mode');firstPersonModeButton.innerHTML='<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="7" r="3.2"/><path d="M5 21v-1.5a7 7 0 0 1 14 0V21"/><path d="M8.5 13.8 12 16l3.5-2.2"/></svg><span>First person</span>';
+cameraModeDock.append(orbitModeButton,firstPersonModeButton);document.body.append(cameraModeDock);
+function updateCameraToggle(){const firstPerson=activeCamera===firstPersonCamera;orbitModeButton.style.color=firstPerson?'#d7d7dc':'#ff6a3d';firstPersonModeButton.style.color=firstPerson?'#ff6a3d':'#d7d7dc';orbitModeButton.style.background=firstPerson?'transparent':'#ffffff0d';firstPersonModeButton.style.background=firstPerson?'#ffffff0d':'transparent';orbitModeButton.setAttribute('aria-pressed',String(!firstPerson));firstPersonModeButton.setAttribute('aria-pressed',String(firstPerson))}
+function setCameraMode(firstPerson:boolean){activeCamera=firstPerson?firstPersonCamera:thirdPersonCamera;controls.enabled=!firstPerson;canvas!.dataset.mode=firstPerson?'walk':'orbit';if(firstPerson&&player){currentFeet.fromArray(player.feet());firstPersonCamera.position.set(currentFeet.x,currentFeet.y+PLAYER.eyeHeight,currentFeet.z);firstPersonCamera.rotation.order='YXZ';firstPersonCamera.rotation.set(pitch,yaw,0);canvas!.style.touchAction='none'}else{canvas!.style.touchAction='';pressed.clear();moveKeys.clear()}updateCameraToggle();const help=document.querySelector<HTMLElement>('#tour-help');if(help)help.textContent=firstPerson?'Drag to look · WASD or arrows to move · Space to jump':'Drag to orbit · Right-drag to pan · Scroll to zoom · WASD to move'}
+orbitModeButton.addEventListener('click',()=>setCameraMode(false));firstPersonModeButton.addEventListener('click',()=>setCameraMode(true));updateCameraToggle();
 const pressed=new Set<string>()
 mobilePad.querySelectorAll<HTMLButtonElement>('button').forEach(button=>{const down=(event:Event)=>{event.preventDefault();pressed.add(button.dataset.dir||'')};const up=()=>pressed.delete(button.dataset.dir||'');button.addEventListener('pointerdown',down);button.addEventListener('pointerup',up);button.addEventListener('pointercancel',up);button.addEventListener('pointerleave',up)})
 const moveKeys=new Set<string>();window.addEventListener('keydown',event=>{const key=event.key.toLowerCase();if(!['w','a','s','d',' ','arrowup','arrowleft','arrowdown','arrowright'].includes(key))return;if(key===' '){if((event.target as HTMLElement).tagName==='BUTTON')return;event.preventDefault();if(!event.repeat)jumpQueued=true}moveKeys.add(key)});window.addEventListener('keyup',event=>moveKeys.delete(event.key.toLowerCase()));window.addEventListener('blur',()=>{moveKeys.clear();pressed.clear()})
 let previousFrameTime=performance.now()
-renderer.setAnimationLoop(()=>{const now=performance.now();const delta=Math.min((now-previousFrameTime)/1000,.05);previousFrameTime=now;if(player){walk(delta);if(activeCamera===thirdPersonCamera)controls.update()}else if(activeCamera===firstPersonCamera){walkFree(delta)}else{const speed=delta*Math.max(1,camera.position.distanceTo(controls.target)*.35);const forward=new THREE.Vector3();camera.getWorldDirection(forward);forward.y=0;forward.normalize();const right=new THREE.Vector3().crossVectors(forward,camera.up).normalize();const move=new THREE.Vector3();if(pressed.has('up')||moveKeys.has('w')||moveKeys.has('arrowup'))move.addScaledVector(forward,speed);if(pressed.has('down')||moveKeys.has('s')||moveKeys.has('arrowdown'))move.addScaledVector(forward,-speed);if(pressed.has('left')||moveKeys.has('a')||moveKeys.has('arrowleft'))move.addScaledVector(right,-speed);if(pressed.has('right')||moveKeys.has('d')||moveKeys.has('arrowright'))move.addScaledVector(right,speed);camera.position.add(move);controls.target.add(move);controls.update()}for(const item of markers){item.vector.project(activeCamera);const visible=item.vector.z>-1&&item.vector.z<1;item.marker.style.display=visible?'block':'none';item.marker.style.left=((item.vector.x*.5+.5)*window.innerWidth)+'px';item.marker.style.top=((-item.vector.y*.5+.5)*window.innerHeight)+'px'}if(depthMaterial)updateNormalizedDepthMaterial(depthMaterial,activeCamera);renderer.render(scene,activeCamera)})
+renderer.setAnimationLoop(()=>{const now=performance.now();const delta=Math.min((now-previousFrameTime)/1000,.05);previousFrameTime=now;if(player){walk(delta);if(activeCamera===thirdPersonCamera)controls.update()}else{const speed=delta*Math.max(1,camera.position.distanceTo(controls.target)*.35);const forward=new THREE.Vector3();camera.getWorldDirection(forward);forward.y=0;forward.normalize();const right=new THREE.Vector3().crossVectors(forward,camera.up).normalize();const move=new THREE.Vector3();if(pressed.has('up')||moveKeys.has('w')||moveKeys.has('arrowup'))move.addScaledVector(forward,speed);if(pressed.has('down')||moveKeys.has('s')||moveKeys.has('arrowdown'))move.addScaledVector(forward,-speed);if(pressed.has('left')||moveKeys.has('a')||moveKeys.has('arrowleft'))move.addScaledVector(right,-speed);if(pressed.has('right')||moveKeys.has('d')||moveKeys.has('arrowright'))move.addScaledVector(right,speed);camera.position.add(move);controls.target.add(move);controls.update()}for(const item of markers){item.vector.project(activeCamera);const visible=item.vector.z>-1&&item.vector.z<1;item.marker.style.display=visible?'block':'none';item.marker.style.left=((item.vector.x*.5+.5)*window.innerWidth)+'px';item.marker.style.top=((-item.vector.y*.5+.5)*window.innerHeight)+'px'}if(depthMaterial)updateNormalizedDepthMaterial(depthMaterial,activeCamera);renderer.render(scene,activeCamera)})
 void start()
