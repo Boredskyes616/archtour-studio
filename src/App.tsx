@@ -224,7 +224,7 @@ export default function App() {
     </header>
 
     <div className="workspace" style={{ gridTemplateColumns:`${left.width}px minmax(0,1fr) ${right.width}px` }}>
-      <div
+      <div style={{ display:'contents' }}
         onFocusCapture={() => useEditor.getState().beginEdit()}
         onBlurCapture={event => {
           const next = event.relatedTarget as Node | null
