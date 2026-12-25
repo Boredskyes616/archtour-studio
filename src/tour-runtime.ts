@@ -16,7 +16,7 @@ import type { ColliderKind } from './types'
 
 type TourData = {
   title:string
-  playerStart?:{position:[number,number,number];target:[number,number,number];capsulePosition?:[number,number,number]}
+  playerStart?:{position:[number,number,number];target:[number,number,number];capsulePosition?:[number,number,number];cameraRoles?:{firstPerson:'camera-a'|'camera-b';thirdPerson:'camera-a'|'camera-b'}}
   drawMode?:DrawMode
   culling?:Culling
   models:Array<{name:string;visible:boolean;collider?:ColliderKind;data:string}>
@@ -40,12 +40,21 @@ renderer.toneMapping=THREE.ACESFilmicToneMapping
 const scene=new THREE.Scene()
 scene.background=new THREE.Color('#24272b')
 const BASE_VIEWPORT={width:1920,height:1080,aspect:16/9}
-const camera=new THREE.PerspectiveCamera(48,BASE_VIEWPORT.aspect,.05,5000)
+const cameraA=new THREE.PerspectiveCamera(48,BASE_VIEWPORT.aspect,.05,5000)
+const cameraB=new THREE.PerspectiveCamera(48,BASE_VIEWPORT.aspect,.05,5000)
+cameraA.name='Camera A';cameraB.name='Camera B'
+const roles=data.playerStart?.cameraRoles??{firstPerson:'camera-a' as const,thirdPerson:'camera-b' as const}
+const firstPersonCamera=roles.firstPerson==='camera-a'?cameraA:cameraB
+const thirdPersonCamera=roles.thirdPerson==='camera-a'?cameraA:cameraB
+const camera=thirdPersonCamera
 camera.position.fromArray(data.playerStart?.position ?? [8,6,10])
 const controls=new OrbitControls(camera,renderer.domElement)
 controls.enableDamping=true
 controls.dampingFactor=.06
 controls.target.fromArray(data.playerStart?.target ?? [0,1,0])
+firstPersonCamera.position.fromArray(data.playerStart?.position ?? [8,6,10])
+firstPersonCamera.lookAt(new THREE.Vector3(...(data.playerStart?.target ?? [0,1,0])))
+let activeCamera:THREE.PerspectiveCamera=thirdPersonCamera
 RectAreaLightUniformsLib.init()
 for(const light of data.lights||[]){
   let object:THREE.Light
@@ -108,11 +117,12 @@ async function startWalking(colliders:ColliderEntry[]){
   // In walking mode the camera is owned by the physics character, not by the
   // editor's free camera position. Keep only the saved look direction; carrying
   // the editor camera's positional offset makes the visitor appear to fly away.
-  camera.position.copy(eyePosition)
+  firstPersonCamera.position.copy(eyePosition)
   const look=new THREE.Vector3(...target).sub(new THREE.Vector3(...cameraStart))
   if(look.lengthSq()>1e-6){yaw=Math.atan2(-look.x,-look.z);pitch=Math.atan2(look.y,Math.hypot(look.x,look.z))}
   controls.enabled=false
-  camera.rotation.order='YXZ';camera.fov=PLAYER.fieldOfView;camera.updateProjectionMatrix()
+  firstPersonCamera.rotation.order='YXZ';firstPersonCamera.fov=PLAYER.fieldOfView;firstPersonCamera.updateProjectionMatrix()
+  activeCamera=firstPersonCamera
   canvas!.dataset.mode='walk';canvas!.style.touchAction='none'
   const help=document.querySelector<HTMLElement>('#tour-help')
   if(help)help.textContent=matchMedia('(pointer:coarse)').matches?'Drag to look · Arrows to move':'Drag to look · WASD or arrows to move · Space to jump'
@@ -141,9 +151,9 @@ function walk(delta:number){
     if(currentFeet.y<previousFeet.y&&currentFeet.y<-500){player.respawn();currentFeet.fromArray(player.feet());previousFeet.copy(currentFeet)}
     accumulator-=PLAYER.fixedStep
   }
-  camera.position.lerpVectors(previousFeet,currentFeet,accumulator/PLAYER.fixedStep)
-  camera.position.y+=PLAYER.eyeHeight
-  camera.rotation.set(pitch,yaw,0)
+  firstPersonCamera.position.lerpVectors(previousFeet,currentFeet,accumulator/PLAYER.fixedStep)
+  firstPersonCamera.position.y+=PLAYER.eyeHeight
+  firstPersonCamera.rotation.set(pitch,yaw,0)
   canvas!.dataset.player=[...currentFeet.toArray().map(n=>n.toFixed(3)),player.grounded?1:0].join(',')
 }
 // The editor draw mode selected at export time, carried into the tour.
@@ -196,20 +206,21 @@ async function start(){
       const fitDistance=Math.max(size.x,size.y,size.z)*1.45
       if (!data.playerStart && !walking) { controls.target.copy(center); camera.position.set(center.x+fitDistance,center.y+fitDistance*.65,center.z+fitDistance) }
       const clipDistance=Math.max(fitDistance,camera.position.distanceTo(center))
-      camera.near=walking?.03:Math.max(.02,clipDistance/100);camera.far=Math.max(clipDistance*4,camera.position.distanceTo(center)+size.length()*1.5,100);camera.updateProjectionMatrix()
+      for(const viewCamera of [firstPersonCamera,thirdPersonCamera]){viewCamera.near=walking?.03:Math.max(.02,clipDistance/100);viewCamera.far=Math.max(clipDistance*4,viewCamera.position.distanceTo(center)+size.length()*1.5,100);viewCamera.updateProjectionMatrix()}
     }
   }catch(error){
     console.error(error);if(loading)loading.remove()
     if(errorPanel){errorPanel.hidden=false;errorPanel.textContent=error instanceof Error?error.message:'The tour could not be loaded.'}
   }
 }
-const resize=()=>{const width=canvas.clientWidth||window.innerWidth,height=canvas.clientHeight||window.innerHeight;const scale=Math.max(width/BASE_VIEWPORT.width,height/BASE_VIEWPORT.height);const expandedWidth=width/scale,expandedHeight=height/scale;camera.aspect=expandedWidth/expandedHeight;camera.updateProjectionMatrix();renderer.setSize(width,height,false)}
+const resize=()=>{const width=canvas.clientWidth||window.innerWidth,height=canvas.clientHeight||window.innerHeight;const scale=Math.max(width/BASE_VIEWPORT.width,height/BASE_VIEWPORT.height);const expandedWidth=width/scale,expandedHeight=height/scale;for(const viewCamera of [firstPersonCamera,thirdPersonCamera]){viewCamera.aspect=expandedWidth/expandedHeight;viewCamera.updateProjectionMatrix()}renderer.setSize(width,height,false)}
 window.addEventListener('resize',resize)
 resize()
 const mobilePad=document.createElement('div');mobilePad.id='tour-mobile-pad';mobilePad.innerHTML='<button data-dir="up" aria-label="Move forward">▲</button><div><button data-dir="left" aria-label="Move left">◀</button><button data-dir="down" aria-label="Move backward">▼</button><button data-dir="right" aria-label="Move right">▶</button></div>';document.body.append(mobilePad)
+const cameraToggle=document.createElement('button');cameraToggle.id='tour-camera-toggle';cameraToggle.type='button';cameraToggle.textContent='First person';cameraToggle.setAttribute('aria-label','Switch between first-person and orbit cameras');cameraToggle.style.cssText='position:fixed;right:18px;top:18px;z-index:6;border:1px solid #ffffff55;border-radius:12px;padding:10px 14px;background:#15171dcc;color:white;font:600 12px system-ui;backdrop-filter:blur(14px);cursor:pointer';document.body.append(cameraToggle);cameraToggle.addEventListener('click',()=>{activeCamera=activeCamera===firstPersonCamera?thirdPersonCamera:firstPersonCamera;controls.enabled=activeCamera===thirdPersonCamera;cameraToggle.textContent=activeCamera===firstPersonCamera?'Orbit / free-fly':'First person';canvas!.dataset.mode=activeCamera===firstPersonCamera?'walk':'orbit';const help=document.querySelector<HTMLElement>('#tour-help');if(help)help.textContent=activeCamera===firstPersonCamera?'Drag to look · WASD or arrows to move · Space to jump':'Drag to orbit · Right-drag to pan · Scroll to zoom · WASD to move'});
 const pressed=new Set<string>()
 mobilePad.querySelectorAll<HTMLButtonElement>('button').forEach(button=>{const down=(event:Event)=>{event.preventDefault();pressed.add(button.dataset.dir||'')};const up=()=>pressed.delete(button.dataset.dir||'');button.addEventListener('pointerdown',down);button.addEventListener('pointerup',up);button.addEventListener('pointercancel',up);button.addEventListener('pointerleave',up)})
 const moveKeys=new Set<string>();window.addEventListener('keydown',event=>{const key=event.key.toLowerCase();if(!['w','a','s','d',' ','arrowup','arrowleft','arrowdown','arrowright'].includes(key))return;if(key===' '){if((event.target as HTMLElement).tagName==='BUTTON')return;event.preventDefault();if(!event.repeat)jumpQueued=true}moveKeys.add(key)});window.addEventListener('keyup',event=>moveKeys.delete(event.key.toLowerCase()));window.addEventListener('blur',()=>{moveKeys.clear();pressed.clear()})
 let previousFrameTime=performance.now()
-renderer.setAnimationLoop(()=>{const now=performance.now();const delta=Math.min((now-previousFrameTime)/1000,.05);previousFrameTime=now;if(player){walk(delta)}else{const speed=delta*Math.max(1,camera.position.distanceTo(controls.target)*.35);const forward=new THREE.Vector3();camera.getWorldDirection(forward);forward.y=0;forward.normalize();const right=new THREE.Vector3().crossVectors(forward,camera.up).normalize();const move=new THREE.Vector3();if(pressed.has('up')||moveKeys.has('w')||moveKeys.has('arrowup'))move.addScaledVector(forward,speed);if(pressed.has('down')||moveKeys.has('s')||moveKeys.has('arrowdown'))move.addScaledVector(forward,-speed);if(pressed.has('left')||moveKeys.has('a')||moveKeys.has('arrowleft'))move.addScaledVector(right,-speed);if(pressed.has('right')||moveKeys.has('d')||moveKeys.has('arrowright'))move.addScaledVector(right,speed);camera.position.add(move);controls.target.add(move);controls.update()}for(const item of markers){item.vector.project(camera);const visible=item.vector.z>-1&&item.vector.z<1;item.marker.style.display=visible?'block':'none';item.marker.style.left=((item.vector.x*.5+.5)*window.innerWidth)+'px';item.marker.style.top=((-item.vector.y*.5+.5)*window.innerHeight)+'px'}if(depthMaterial)updateNormalizedDepthMaterial(depthMaterial,camera);renderer.render(scene,camera)})
+renderer.setAnimationLoop(()=>{const now=performance.now();const delta=Math.min((now-previousFrameTime)/1000,.05);previousFrameTime=now;if(player){walk(delta);if(activeCamera===thirdPersonCamera)controls.update()}else{const speed=delta*Math.max(1,camera.position.distanceTo(controls.target)*.35);const forward=new THREE.Vector3();camera.getWorldDirection(forward);forward.y=0;forward.normalize();const right=new THREE.Vector3().crossVectors(forward,camera.up).normalize();const move=new THREE.Vector3();if(pressed.has('up')||moveKeys.has('w')||moveKeys.has('arrowup'))move.addScaledVector(forward,speed);if(pressed.has('down')||moveKeys.has('s')||moveKeys.has('arrowdown'))move.addScaledVector(forward,-speed);if(pressed.has('left')||moveKeys.has('a')||moveKeys.has('arrowleft'))move.addScaledVector(right,-speed);if(pressed.has('right')||moveKeys.has('d')||moveKeys.has('arrowright'))move.addScaledVector(right,speed);camera.position.add(move);controls.target.add(move);controls.update()}for(const item of markers){item.vector.project(activeCamera);const visible=item.vector.z>-1&&item.vector.z<1;item.marker.style.display=visible?'block':'none';item.marker.style.left=((item.vector.x*.5+.5)*window.innerWidth)+'px';item.marker.style.top=((-item.vector.y*.5+.5)*window.innerHeight)+'px'}if(depthMaterial)updateNormalizedDepthMaterial(depthMaterial,activeCamera);renderer.render(scene,activeCamera)})
 void start()
