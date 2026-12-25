@@ -111,7 +111,7 @@ function tourZipFileName(name: string) {
     .replace(/[. ]+$/g, '')
     .replace(/\s+/g, ' ')
     .slice(0, 100) || 'architectural-tour'
-  return base.toLowerCase().endsWith('.zip') ? base : \`\${base}.zip\`
+  return base.toLowerCase().endsWith('.zip') ? base : base + '.zip'
 }
 
 export async function exportTourZip(scene: SceneData) {
