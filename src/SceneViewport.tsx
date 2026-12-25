@@ -382,13 +382,13 @@ function FirstPersonControls({ camera, enabled, playerObject, playerStart, setPl
     yaw.current = Math.atan2(-direction.x, -direction.z)
     pitch.current = Math.asin(THREE.MathUtils.clamp(direction.y, -1, 1))
     const element = gl.domElement
-    const movementKeys = new Set(['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright',' '])
+    const movementKeys = new Set(['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright',' ','shift'])
     const onKeyDown = (event: KeyboardEvent) => {
       const key = event.key.toLowerCase()
       if (!movementKeys.has(key)) return
       if ((event.target as HTMLElement | null)?.closest('input,textarea,select,[contenteditable="true"]')) return
       event.preventDefault()
-      if (key === ' ') { beginInteraction(); jumpQueued.current = true; return }
+      if (key === ' ') { beginInteraction(); jumpQueued.current = true; keys.current.add(key); return }
       if (!keys.current.has(key)) beginInteraction()
       keys.current.add(key)
     }
