@@ -49,7 +49,7 @@ export default function MaterialInspector({object}:{object:THREE.Object3D}) {
       {'metalness' in (active as object) && <div className="field"><label>Metalness <b>{(standard?.metalness ?? 0).toFixed(2)}</b></label><input type="range" min="0" max="1" step=".01" value={standard?.metalness ?? 0} onChange={event=>mutate({metalness:Number(event.target.value)})}/></div>}
       <div className="field"><label>Opacity <b>{active.opacity.toFixed(2)}</b></label><input type="range" min="0" max="1" step=".01" value={active.opacity} onChange={event=>mutate({opacity:Number(event.target.value),transparent:Number(event.target.value)<1 || active.transparent})}/></div>
       <label className="check-row"><input type="checkbox" checked={active.transparent} onChange={event=>mutate({transparent:event.target.checked})}/> Transparent blending</label>
-      <label className="check-row"><input type="checkbox" checked={active.wireframe} onChange={event=>mutate({wireframe:event.target.checked})}/> Wireframe</label>
+      <label className="check-row"><input type="checkbox" checked={Boolean((active as THREE.Material & {wireframe?:boolean}).wireframe)} onChange={event=>mutate({wireframe:event.target.checked})}/> Wireframe</label>
       <button className="button full secondary-button" onClick={makeUnique}>Make this material unique</button>
       <small>Edits affect every object sharing this material until you make it unique.</small>
     </>}
