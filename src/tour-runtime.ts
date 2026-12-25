@@ -207,7 +207,9 @@ async function start(){
       applyHiddenNodes(gltf.scene)
       scene.add(gltf.scene)
       // The GLB carries each hierarchy node's archtourCollider in glTF extras.
-      const root=gltf.scene.children.length===1?gltf.scene.children[0]:gltf.scene
+      // Keep the GLTF scene root: root-level collider metadata is stored on this node.
+      // Unwrapping a single child silently discarded that collider in exported tours.
+      const root=gltf.scene
       normalizeOpaqueBlendMaterials(root)
       if(data.culling)applyCulling(root,data.culling)
       colliders.push(...collectColliderEntries([{
