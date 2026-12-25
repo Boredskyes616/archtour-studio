@@ -88,7 +88,7 @@ interface EditorState {
   canRedo: boolean
 }
 const copyLights = (lights: LightRecord[]) => lights.map(light => ({ ...light, position: [...light.position] as [number,number,number] }))
-const copyHotspots = (hotspots: TourHotspot[]) => hotspots.map(({objectId: _legacyObjectId, ...h}) => ({...h,position:[...h.position] as [number,number,number]}))
+const copyHotspots = (hotspots: TourHotspot[]) => hotspots.map(h => { const copy={...h}; delete copy.objectId; return {...copy,position:[...h.position] as [number,number,number]} })
 const readNode = (node: Object3D): NodeState => ({
   position: node.position.toArray() as [number,number,number],
   quaternion: node.quaternion.toArray() as [number,number,number,number],
