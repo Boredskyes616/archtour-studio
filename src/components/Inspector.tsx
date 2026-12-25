@@ -128,6 +128,28 @@ function SpawnInspector({ spawn, playerStart, setPlayerStart, onUseViewAsStart, 
   </>
 }
 
+function CameraInspector({ id, playerStart, setPlayerStart }: { id: CameraId; playerStart: PlayerStart; setPlayerStart: InspectorProps['setPlayerStart'] }) {
+  const key = id === 'camera-a' ? 'cameraA' : 'cameraB'
+  const defaults = {
+    cameraA: { position: playerStart.position, target: playerStart.target, fov: 45 },
+    cameraB: { position: [8,6,10] as [number,number,number], target: [0,1,0] as [number,number,number], fov: 45 },
+  }
+  const value = playerStart.cameras?.[key] ?? defaults[key]
+  const update = (patch: Partial<typeof value>) => setPlayerStart(current => {
+    const currentCameras = current.cameras ?? defaults
+    return { ...current, cameras: { ...currentCameras, [key]: { ...currentCameras[key], ...patch } } }
+  })
+  return <>
+    <Header icon={<Camera size={14}/>} title={id === 'camera-a' ? 'Camera A' : 'Camera B'} kind="Camera"/>
+    <Section title="Transform">
+      <Vector label="Position" values={value.position} onChange={(axis, n) => update({position:value.position.map((v,i)=>i===axis?n:v) as [number,number,number]})}/>
+      <Vector label="Look at" values={value.target} onChange={(axis, n) => update({target:value.target.map((v,i)=>i===axis?n:v) as [number,number,number]})}/>
+      <Row label="Field of view"><NumberField label="Field of view" prefix="°" min={10} max={120} value={value.fov} onChange={fov => update({fov})}/></Row>
+    </Section>
+    <p className="hint">This camera is an independent scene object. Select it in the hierarchy to move, rotate, or configure it.</p>
+  </>
+}
+
 function SceneInspector({ drawMode, setDrawMode, culling, setCulling, onImportEnvironment }: InspectorProps) {
   const environment = useEditor(s => s.environment), setEnvironment = useEditor(s => s.setEnvironment)
   return <>
@@ -158,6 +180,7 @@ export default function Inspector(props: InspectorProps) {
   useEditor(s => s.revision)
   let body = <SceneInspector {...props}/>
   if (selection?.type === 'spawn') body = <SpawnInspector {...props}/>
+  if (selection?.type === 'camera') body = <CameraInspector id={selection.id} playerStart={props.playerStart} setPlayerStart={props.setPlayerStart}/>
   if (selection?.type === 'light') {
     const light = lights.find(l => l.id === selection.id)
     if (light) body = <LightInspector key={light.id} light={light}/>
