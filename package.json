@@ -19,7 +19,8 @@
     "three": "^0.182.0",
     "zustand": "^5.0.8",
     "fflate": "^0.8.2",
-    "@fontsource/google-sans": "^5.2.6"
+    "@fontsource/google-sans": "^5.2.6",
+    "@dimforge/rapier3d-compat": "0.19.2"
   },
   "devDependencies": {
     "@types/react": "^19.2.0",

@@ -44,7 +44,7 @@ export default function App() {
 
   const scene = (): SceneData => {
     const { items, lights, environment, hotspots } = useEditor.getState()
-    return { name:projectName, items, lights, environment, hotspots, playerStart }
+    return { name:projectName, items, lights, environment, hotspots, playerStart, drawMode, culling }
   }
   async function task(pending: string, failure: string, run: () => Promise<string>) {
     setBusy(true); setStatus(pending)

@@ -187,7 +187,7 @@ function DrawModeSetup({mode}:{mode:DrawMode}) {
   useEffect(() => {
     if (mode === 'shaded') { scene.overrideMaterial = null; return }
     const material: THREE.Material = mode === 'depth'
-      ? new THREE.MeshDepthMaterial({depthPacking:THREE.RGBADepthPacking})
+      ? new THREE.MeshDepthMaterial({depthPacking:THREE.BasicDepthPacking, side:THREE.DoubleSide, toneMapped:false})
       : mode === 'normals'
         ? new THREE.MeshNormalMaterial()
         : new THREE.MeshBasicMaterial({color:'#d8dbe0',wireframe:true})
