@@ -14,7 +14,6 @@ import { usePanelWidth } from './ui/usePanelWidth'
 import { DEFAULT_CAMERA_ROLES, DEFAULT_PROJECT_NAME, buildTourHtml, exportTourZip, importEnvironmentFile, importModel, clearProjectFileHandle, openProjectArchive, pickProjectFile, persistProjectFileHandle, restoreProjectFileHandle, saveProjectArchive, type ProjectFileHandle, type SceneData } from './projectIO'
 import { useEditor } from './store'
 import type { LightKind } from './types'
-import { DialogsProvider } from './ui/DialogsProvider'
 
 const uid = () => crypto.randomUUID()
 const VIEWS: Array<[CameraView, string, string]> = [['frame','Frame selection','F'],['perspective','Reset view','1'],['top','Top','2'],['front','Front','3'],['right','Right','4'],['spawn','Player start view','']]
