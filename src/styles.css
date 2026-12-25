@@ -201,3 +201,37 @@ input[type=range]::-moz-range-thumb { width: 10px; height: 10px; border: 0; bord
 
 /* Camera mode controls use local sizing with SVG Repo source artwork. */
 .dock .mode-icon{display:block;width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
+
+
+/* Explicit, high-contrast camera mode controls. */
+.dock .mode-toggle {
+  width: auto;
+  min-width: 34px;
+  padding: 0 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  color: #d7d7dc;
+}
+.dock .mode-toggle svg {
+  display: block;
+  width: 16px;
+  height: 16px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  visibility: visible;
+  opacity: 1;
+}
+.dock .mode-toggle span {
+  display: inline;
+  color: inherit;
+  font-size: 11px;
+  line-height: 1;
+  white-space: nowrap;
+}
+.dock .mode-toggle.is-active { color: var(--accent); }
