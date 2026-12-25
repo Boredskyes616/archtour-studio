@@ -79,7 +79,9 @@ const capture = (state: Pick<EditorState,'items'|'lights'|'environment'|'hotspot
 const restore = (snapshot: EditorSnapshot, currentItems: SceneItem[]) => {
   const savedNodes = new Set(snapshot.nodes.keys())
   for (const item of currentItems) {
-    item.object.traverse(node => { if (!savedNodes.has(node)) node.removeFromParent() })
+    const extras:Object3D[]=[]
+    item.object.traverse(node=>{if(!savedNodes.has(node))extras.push(node)})
+    extras.forEach(node=>node.removeFromParent())
     if (!snapshot.items.some(saved=>saved.id===item.id)) item.object.removeFromParent()
   }
   // Restore nested relationships before transforms. Roots are reattached by the scene renderer.
