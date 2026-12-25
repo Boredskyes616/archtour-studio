@@ -14,7 +14,8 @@ import { PLAYER, normalizePlayerDimensions, playerEyeHeight } from './player'
 import PlayerCapsule from './components/PlayerCapsule'
 import type { EditorSpawn } from './usePlayerSpawn'
 import type { Culling, DrawMode, PlayerStart } from './projectIO'
-import type { LightRecord, SceneItem } from './types'
+import type { LightRecord, SceneItem, TourHotspot } from './types'
+import type { ObjectSelection } from './store'
 RectAreaLightUniformsLib.init()
 
 export type Tool = 'select' | 'translate' | 'rotate' | 'scale'
@@ -175,7 +176,12 @@ function ImportedObject({ item, culling }: { item: SceneItem; culling: Culling }
   const pick = (e: ThreeEvent<MouseEvent>, deep: boolean) => {
     if (!isShown(e.object)) return
     e.stopPropagation()
-    useEditor.getState().select({ type: 'object', itemId: item.id, nodeId: deep && e.object !== item.object ? e.object.uuid : null })
+    const target={itemId:item.id,nodeId:deep && e.object !== item.object ? e.object.uuid : null}
+    const state=useEditor.getState()
+    if(e.nativeEvent.ctrlKey||e.nativeEvent.metaKey||e.nativeEvent.shiftKey){
+      const exists=state.multiSelection.some(x=>x.itemId===target.itemId&&x.nodeId===target.nodeId)
+      state.selectObjects(exists?state.multiSelection.filter(x=>x.itemId!==target.itemId||x.nodeId!==target.nodeId):[...state.multiSelection,target])
+    }else state.selectObjects([target])
   }
   return <primitive object={item.object} visible={item.visible}
     onClick={(e: ThreeEvent<MouseEvent>) => { if (e.delta < 4 && e.nativeEvent.detail < 2) pick(e, false) }}
@@ -186,6 +192,62 @@ function SelectionBounds({ object }: { object: THREE.Object3D }) {
   useEffect(() => () => { helper.geometry.dispose(); (helper.material as THREE.Material).dispose() }, [helper])
   useFrame(() => { helper.box.setFromObject(object); helper.visible = isShown(object) && !helper.box.isEmpty() })
   return <primitive object={helper}/>
+}
+
+function HotspotMarker({hotspot,tool,snap}:{hotspot:TourHotspot;tool:Tool;snap:boolean}) {
+  const selected=useEditor(s=>s.selection?.type==='hotspot'&&s.selection.id===hotspot.id)
+  const [object,setObject]=useState<THREE.Group|null>(null)
+  useEffect(()=>{if(object)object.position.fromArray(hotspot.position)},[object,hotspot.position])
+  return <>
+    <group ref={setObject} position={hotspot.position} onClick={(event:ThreeEvent<MouseEvent>)=>{event.stopPropagation();useEditor.getState().select({type:'hotspot',id:hotspot.id})}}>
+      <mesh position={[0,.08,0]}><sphereGeometry args={[.11,16,12]}/><meshBasicMaterial color={selected? '#ffffff' : ACCENT} toneMapped={false}/></mesh>
+      <mesh position={[0,.08,0]}><ringGeometry args={[.14,.19,24]}/><meshBasicMaterial color={ACCENT} side={THREE.DoubleSide} transparent opacity={.9} toneMapped={false}/></mesh>
+    </group>
+    {selected&&object&&tool!=='select'&&<TransformControls object={object} mode={tool} size={.75} translationSnap={snap?.25:undefined} rotationSnap={snap?Math.PI/12:undefined} scaleSnap={snap?.1:undefined}
+      onMouseDown={()=>useEditor.getState().beginEdit()}
+      onObjectChange={()=>useEditor.getState().updateHotspot(hotspot.id,{position:object.position.toArray() as TourHotspot['position']})}
+      onMouseUp={()=>useEditor.getState().endEdit()}/>}
+  </>
+}
+function MultiSelectionTransform({targets,items,tool,snap}:{targets:ObjectSelection[];items:SceneItem[];tool:Tool;snap:boolean}) {
+  const group=useMemo(()=>new THREE.Group(),[])
+  const baseline=useRef<{group:THREE.Matrix4;nodes:Array<{node:THREE.Object3D;world:THREE.Matrix4}>}|null>(null)
+  const nodes=useMemo(()=>{
+    const resolved=targets.map(target=>{const root=items.find(item=>item.id===target.itemId)?.object;return root?(target.nodeId?root.getObjectByProperty('uuid',target.nodeId):root):null}).filter((node):node is THREE.Object3D=>!!node)
+    return resolved.filter(node=>!resolved.some(other=>other!==node&&other.getObjectById(node.id)))
+  },[targets,items])
+  useEffect(()=>{
+    const bounds=new THREE.Box3()
+    nodes.forEach(node=>{node.updateWorldMatrix(true,false);bounds.expandByObject(node)})
+    const center=bounds.isEmpty()?new THREE.Vector3():bounds.getCenter(new THREE.Vector3())
+    group.position.copy(center);group.rotation.set(0,0,0);group.scale.set(1,1,1);group.updateMatrixWorld(true)
+  },[group,nodes])
+  const start=()=>{
+    group.updateMatrixWorld(true)
+    baseline.current={group:group.matrixWorld.clone(),nodes:nodes.map(node=>{node.updateWorldMatrix(true,false);return {node,world:node.matrixWorld.clone()}})}
+    useEditor.getState().beginEdit()
+  }
+  const change=()=>{
+    const saved=baseline.current
+    if(!saved)return
+    group.updateMatrixWorld(true)
+    const delta=group.matrixWorld.clone().multiply(saved.group.clone().invert())
+    for(const entry of saved.nodes){
+      const world=delta.clone().multiply(entry.world)
+      const parent=entry.node.parent
+      const local=parent?(parent.updateWorldMatrix(true,false),parent.matrixWorld.clone().invert().multiply(world)):world
+      local.decompose(entry.node.position,entry.node.quaternion,entry.node.scale)
+      entry.node.updateMatrix();entry.node.updateWorldMatrix(false,true)
+    }
+  }
+  const finish=()=>{
+    baseline.current=null
+    const bounds=new THREE.Box3();nodes.forEach(node=>bounds.expandByObject(node))
+    if(!bounds.isEmpty())group.position.copy(bounds.getCenter(new THREE.Vector3()))
+    group.rotation.set(0,0,0);group.scale.set(1,1,1);group.updateMatrixWorld(true)
+    useEditor.getState().endEdit()
+  }
+  return <><primitive object={group}/>{tool!=='select'&&nodes.length>1&&<TransformControls object={group} mode={tool} size={.9} translationSnap={snap?.25:undefined} rotationSnap={snap?Math.PI/12:undefined} scaleSnap={snap?.1:undefined} onMouseDown={start} onObjectChange={change} onMouseUp={finish}/>}</>
 }
 
 function ColliderBody({entry}:{entry:ColliderEntry}) {
@@ -486,9 +548,10 @@ function SceneContents({tool,snap,drawMode,culling,showGrid,showAxes,playerStart
   // Subscribe to the editor revision so the preview and walking world rebuild together.
   const colliderRevision = useEditor(s => s.physicsRevision)
   const colliderEntries = useMemo(() => collectColliderEntries(items), [items, colliderRevision])
-  const selection = useEditor(s => s.selection)
+  const selection = useEditor(s => s.selection), multiSelection = useEditor(s => s.multiSelection), hotspots = useEditor(s => s.hotspots)
   const item = selection?.type === 'object' ? items.find(i => i.id === selection.itemId) : undefined
   const node = item && (selection?.type === 'object' && selection.nodeId ? item.object.getObjectByProperty('uuid', selection.nodeId) : item.object)
+  const selectedNodes = useMemo(()=>multiSelection.map(target=>{const root=items.find(entry=>entry.id===target.itemId)?.object;return root?(target.nodeId?root.getObjectByProperty('uuid',target.nodeId):root):null}).filter((value):value is THREE.Object3D=>!!value),[multiSelection,items])
   const {beginEdit,endEdit} = useEditor.getState()
   const setThree = useThree(s => s.set)
   const activeThreeCamera = useThree(s => s.camera) as THREE.PerspectiveCamera
@@ -547,9 +610,11 @@ function SceneContents({tool,snap,drawMode,culling,showGrid,showAxes,playerStart
     <SceneCameraObject id="camera-b" camera={secondCamera} playerStart={playerStart} tool={tool} snap={snap} setPlayerStart={setPlayerStart}/>
     <mesh rotation={[-Math.PI/2,0,0]} position={[0,-.015,0]} receiveShadow><planeGeometry args={[500,500]}/><meshStandardMaterial color="#202023" roughness={.95}/></mesh>
     {items.map(i => <ImportedObject key={i.id} item={i} culling={culling}/>)}
+    {hotspots.map(hotspot=><HotspotMarker key={hotspot.id} hotspot={hotspot} tool={tool} snap={snap}/>)}
     <Physics gravity={[0,-PLAYER.gravity,0]} debug={colliderEntries.length>0}>{colliderEntries.map((entry,index)=><ColliderBody key={`${entry.root.uuid}:${index}`} entry={entry}/>)}</Physics>
-    {node && <SelectionBounds object={node}/>}
-    {node && node.parent && tool !== 'select' && <TransformControls key={node.uuid} object={node} mode={tool} size={.85} translationSnap={snap?0.25:undefined} rotationSnap={snap?Math.PI/12:undefined} scaleSnap={snap?0.1:undefined} onMouseDown={beginEdit} onMouseUp={endEdit}/>}
+    {selectedNodes.length>1 ? selectedNodes.map(selectedNode=><SelectionBounds key={selectedNode.uuid} object={selectedNode}/>) : node && <SelectionBounds object={node}/>}
+    {multiSelection.length>1 && <MultiSelectionTransform targets={multiSelection} items={items} tool={tool} snap={snap}/>}
+    {multiSelection.length<=1 && node && node.parent && tool !== 'select' && <TransformControls key={node.uuid} object={node} mode={tool} size={.85} translationSnap={snap?0.25:undefined} rotationSnap={snap?Math.PI/12:undefined} scaleSnap={snap?0.1:undefined} onMouseDown={beginEdit} onMouseUp={endEdit}/>}
     <FirstPersonControls camera={firstPersonCamera} enabled={cameraMode === 'preview'} playerObject={playerCapsuleObject} playerStart={playerStart} setPlayerStart={setPlayerStart} colliderEntries={colliderEntries} spawn={spawn} dimensions={dimensions} eyeHeight={eyeHeight}/>
     <OrbitControls ref={orbitControlsRef} makeDefault camera={thirdPersonCamera} enabled={cameraMode === 'editor'} enableRotate enableZoom enablePan/>
     <CameraRig onReady={onReady} playerStart={playerStart} camera={thirdPersonCamera} controlsRef={orbitControlsRef} setPlayerStart={setPlayerStart}/>
