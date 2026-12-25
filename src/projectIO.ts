@@ -123,9 +123,9 @@ export async function saveProjectArchive(scene: SceneData, renderSettings: { dra
   }
   files['project.json'] = strToU8(JSON.stringify(project,null,2))
   const fileBaseName = name.trim()
-    .replace(/[<>:"/\\\\|?*\\u0000-\\u001f]/g, '-')
+    .replace(/[<>:"\/\\|?*\u0000-\u001f]/g, '-')
     .replace(/[. ]+$/g, '')
-    .replace(/\\s+/g, ' ')
+    .replace(/\s+/g, ' ')
     .slice(0, 100) || 'architectural-tour'
   downloadBlob(zipSync(files,{level:6}), `${fileBaseName}.archtour`)
 }
