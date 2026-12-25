@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import * as THREE from 'three'
+import { zipSync, unzipSync, strToU8, strFromU8 } from 'fflate'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { RGBELoader } from 'three/addons/loaders/RGBELoader.js'
 import { EXRLoader } from 'three/addons/loaders/EXRLoader.js'
@@ -10,14 +11,14 @@ import type { ColliderKind, LightKind, LightRecord } from './types'
 
 const uid = () => crypto.randomUUID()
 export default function App() {
-  const modelInput = useRef<HTMLInputElement>(null), hdriInput = useRef<HTMLInputElement>(null)
+  const modelInput = useRef<HTMLInputElement>(null), hdriInput = useRef<HTMLInputElement>(null), projectInput = useRef<HTMLInputElement>(null)
   const items = useEditor(s => s.items), selectedId = useEditor(s => s.selectedId)
   const selected = items.find(item => item.id === selectedId)
   const addItem = useEditor(s => s.addItem), toggleVisibility = useEditor(s => s.toggleVisibility)
   const setCollider = useEditor(s => s.setCollider), lights = useEditor(s => s.lights)
   const addLight = useEditor(s => s.addLight), updateLight = useEditor(s => s.updateLight)
   const environment = useEditor(s => s.environment), setEnvironment = useEditor(s => s.setEnvironment)
-  const select = useEditor(s => s.select)
+  const select = useEditor(s => s.select), replaceProject = useEditor(s => s.replaceProject)
   const undo = useEditor(s => s.undo), redo = useEditor(s => s.redo)
   const canUndo = useEditor(s => s.canUndo), canRedo = useEditor(s => s.canRedo)
   const [tab,setTab] = useState<'scene'|'assets'>('scene'), [lightKind,setLightKind] = useState<LightKind>('point')
@@ -43,7 +44,7 @@ export default function App() {
         const gltf = await new GLTFLoader().loadAsync(url), object = gltf.scene
         object.name = file.name.replace(/\.[^.]+$/, '')
         object.traverse(child => { if ((child as THREE.Mesh).isMesh) { const mesh = child as THREE.Mesh; mesh.castShadow = true; mesh.receiveShadow = true } })
-        addItem({ id: uid(), name: object.name || file.name, object, visible: true })
+        addItem({ id: uid(), name: object.name || file.name, object, visible: true, assetData: new Uint8Array(await file.arrayBuffer()), assetFileName: file.name })
         setStatus(`Imported ${file.name}`)
       } catch (error) { console.error(error); setStatus(`Could not import ${file.name}; use GLB or GLTF.`) }
       finally { URL.revokeObjectURL(url) }
@@ -61,7 +62,7 @@ export default function App() {
       texture.mapping = THREE.EquirectangularReflectionMapping
       texture.colorSpace = THREE.LinearSRGBColorSpace
       texture.needsUpdate = true
-      setEnvironment({ name:file.name, texture, backgroundVisible:true })
+      setEnvironment({ name:file.name, texture, sourceData:new Uint8Array(await file.arrayBuffer()), sourceFileName:file.name, backgroundVisible:true })
       setStatus(`Environment ready · ${file.name}`)
     } catch (error) { console.error(error); setStatus('HDRI could not be loaded. Check that the file is a valid .hdr or .exr.') }
     finally { URL.revokeObjectURL(url); if (hdriInput.current) hdriInput.current.value = '' }
@@ -72,10 +73,68 @@ export default function App() {
     setStatus('Light added')
   }
   function saveProject() {
-    const project = { schemaVersion:1, name:'Untitled Architectural Tour', objects:items.map(({id,name,visible,collider,object})=>({id,name,visible,collider,transform:{position:object.position.toArray(),rotation:object.rotation.toArray(),scale:object.scale.toArray()}})), lights, environment:{name:environment.name,backgroundVisible:environment.backgroundVisible,intensity:environment.intensity,rotation:environment.rotation} }
-    const blob = new Blob([JSON.stringify(project,null,2)],{type:'application/json'}), url = URL.createObjectURL(blob)
-    const a = document.createElement('a'); a.href=url; a.download='archtour-project.json'; a.click(); URL.revokeObjectURL(url)
-    setStatus('Project configuration exported')
+    const files: Record<string, Uint8Array> = {}
+    const project = {
+      format: 'archtour-project', schemaVersion: 1, name: 'Untitled Architectural Tour',
+      objects: items.map(({id,name,visible,collider,object,assetData,assetFileName}) => {
+        const assetPath = assetData ? `assets/models/${id}-${(assetFileName || 'model.glb').replace(/[^a-zA-Z0-9._-]/g,'_')}` : null
+        if (assetPath && assetData) files[assetPath] = assetData
+        return { id,name,visible,collider,assetPath,transform:{position:object.position.toArray(),quaternion:object.quaternion.toArray(),scale:object.scale.toArray()} }
+      }),
+      lights,
+      environment: { name:environment.name,backgroundVisible:environment.backgroundVisible,intensity:environment.intensity,rotation:environment.rotation,assetPath:null as string|null }
+    }
+    if (environment.sourceData) {
+      project.environment.assetPath = `assets/environments/${(environment.sourceFileName || 'environment.hdr').replace(/[^a-zA-Z0-9._-]/g,'_')}`
+      files[project.environment.assetPath] = environment.sourceData
+    }
+    files['project.json'] = strToU8(JSON.stringify(project,null,2))
+    const archive = zipSync(files,{level:6})
+    const blob = new Blob([archive],{type:'application/zip'}), url = URL.createObjectURL(blob)
+    const a = document.createElement('a'); a.href=url; a.download='archtour-project.archtour'; a.click()
+    setTimeout(()=>URL.revokeObjectURL(url),1000)
+    setStatus('Project archive saved')
+  }
+  async function openProject(file?: File) {
+    if (!file) return
+    setStatus('Opening project archive…')
+    try {
+      const archive = unzipSync(new Uint8Array(await file.arrayBuffer()))
+      if (!archive['project.json']) throw new Error('Missing project.json')
+      const project = JSON.parse(strFromU8(archive['project.json']))
+      if (project.format !== 'archtour-project' || project.schemaVersion !== 1) throw new Error('Unsupported project format')
+      const loader = new GLTFLoader()
+      const loaded = await Promise.all(project.objects.map(async (record: any) => {
+        if (!record.assetPath || !archive[record.assetPath]) throw new Error(`Missing model asset for ${record.name}`)
+        const bytes = archive[record.assetPath]
+        const gltf = await loader.parseAsync(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength), '')
+        const object = gltf.scene
+        object.name = record.name
+        object.position.fromArray(record.transform.position)
+        object.quaternion.fromArray(record.transform.quaternion)
+        object.scale.fromArray(record.transform.scale)
+        object.visible = record.visible
+        return { id:record.id,name:record.name,visible:record.visible,collider:record.collider,object,assetData:bytes,assetFileName:record.assetPath.split('/').pop() }
+      }))
+      let nextEnvironment: any = { ...project.environment, texture:undefined, sourceData:undefined, sourceFileName:undefined }
+      if (project.environment.assetPath && archive[project.environment.assetPath]) {
+        const bytes = archive[project.environment.assetPath], name = project.environment.assetPath.toLowerCase()
+        const blob = new Blob([bytes])
+        const url = URL.createObjectURL(blob)
+        try {
+          nextEnvironment.texture = name.endsWith('.exr') ? await new EXRLoader().loadAsync(url) : await new RGBELoader().loadAsync(url)
+        } finally { URL.revokeObjectURL(url) }
+        nextEnvironment.sourceData = bytes
+        nextEnvironment.sourceFileName = project.environment.assetPath.split('/').pop()
+        nextEnvironment.texture.mapping = THREE.EquirectangularReflectionMapping
+        nextEnvironment.texture.colorSpace = THREE.LinearSRGBColorSpace
+      }
+      replaceProject(loaded,project.lights,nextEnvironment)
+      setStatus(`Opened ${file.name}`)
+    } catch (error) {
+      console.error(error)
+      setStatus(error instanceof Error ? `Project could not be opened: ${error.message}` : 'Project could not be opened')
+    } finally { if (projectInput.current) projectInput.current.value = '' }
   }
   return <main className="app-shell">
     <header className="topbar">
@@ -83,7 +142,7 @@ export default function App() {
       <div className="top-center"><span className="project-indicator"/> UNTITLED PROJECT <span className="top-divider"/> <span className="save-state">{status}</span></div>
       <div className="top-actions">
         <div className="history-actions"><button className="tool-button" title="Undo (Ctrl+Z)" disabled={!canUndo} onClick={undo}><Undo2 size={15}/></button><button className="tool-button" title="Redo (Ctrl+Shift+Z)" disabled={!canRedo} onClick={redo}><Redo2 size={15}/></button></div>
-        <button className="button subtle" onClick={saveProject}><Save size={14}/> Save</button>
+        <button className="button subtle" onClick={()=>projectInput.current?.click()}><FolderOpen size={14}/> Open</button><button className="button subtle" onClick={saveProject}><Save size={14}/> Save</button>
         <button className="button primary" onClick={()=>setStatus('Tour export is planned for a later milestone')}>Export <ArrowUpRight size={14}/></button>
       </div>
     </header>
@@ -122,6 +181,7 @@ export default function App() {
         </div>
       </aside>
     </div>
+    <input ref={projectInput} hidden type="file" accept=".archtour,.zip,application/zip" onChange={e=>void openProject(e.target.files?.[0])}/>
     <input ref={modelInput} hidden type="file" accept=".glb,.gltf,model/gltf-binary,model/gltf+json" multiple onChange={e=>void importModels(e.target.files)}/>
     <input ref={hdriInput} hidden type="file" accept=".hdr,.exr" onChange={e=>void importEnvironment(e.target.files?.[0])}/>
   </main>
