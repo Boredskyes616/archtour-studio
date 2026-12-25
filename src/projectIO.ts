@@ -109,7 +109,71 @@ export async function exportTourZip(scene: SceneData) {
   downloadBlob(zipSync({'index.html':strToU8(html)},{level:9}), 'archtour-virtual-tour.zip')
 }
 
-export async function saveProjectArchive(scene: SceneData, renderSettings: { drawMode: DrawMode; culling: Culling }) {
+type ProjectFileHandle = FileSystemFileHandle
+type SavePickerWindow = Window & {
+  showSaveFilePicker?: (options?: {
+    suggestedName?: string
+    types?: Array<{ description: string; accept: Record<string, string[]> }>
+    excludeAcceptAllOption?: boolean
+  }) => Promise<ProjectFileHandle>
+}
+const PROJECT_HANDLE_DB = 'archtour-studio-files'
+const PROJECT_HANDLE_STORE = 'handles'
+const PROJECT_HANDLE_KEY = 'active-project'
+
+function openHandleDatabase(): Promise<IDBDatabase | null> {
+  if (typeof indexedDB === 'undefined') return Promise.resolve(null)
+  return new Promise(resolve => {
+    const request = indexedDB.open(PROJECT_HANDLE_DB, 1)
+    request.onupgradeneeded = () => {
+      if (!request.result.objectStoreNames.contains(PROJECT_HANDLE_STORE)) request.result.createObjectStore(PROJECT_HANDLE_STORE)
+    }
+    request.onsuccess = () => resolve(request.result)
+    request.onerror = () => resolve(null)
+  })
+}
+
+async function persistProjectHandle(handle: ProjectFileHandle | null) {
+  const db = await openHandleDatabase()
+  if (!db) return
+  await new Promise<void>(resolve => {
+    const transaction = db.transaction(PROJECT_HANDLE_STORE, 'readwrite')
+    const store = transaction.objectStore(PROJECT_HANDLE_STORE)
+    if (handle) store.put(handle, PROJECT_HANDLE_KEY)
+    else store.delete(PROJECT_HANDLE_KEY)
+    transaction.oncomplete = () => resolve()
+    transaction.onerror = () => resolve()
+    transaction.onabort = () => resolve()
+  })
+  db.close()
+}
+
+export async function restoreProjectFileHandle(): Promise<ProjectFileHandle | null> {
+  const db = await openHandleDatabase()
+  if (!db) return null
+  const handle = await new Promise<ProjectFileHandle | null>(resolve => {
+    const request = db.transaction(PROJECT_HANDLE_STORE, 'readonly').objectStore(PROJECT_HANDLE_STORE).get(PROJECT_HANDLE_KEY)
+    request.onsuccess = () => resolve((request.result as ProjectFileHandle | undefined) ?? null)
+    request.onerror = () => resolve(null)
+  })
+  db.close()
+  return handle
+}
+
+function projectFileName(name: string) {
+  const base = name.trim()
+    .replace(/[<>:"/\\|?*\\u0000-\\u001f]/g, '-')
+    .replace(/[. ]+$/g, '')
+    .replace(/\\s+/g, ' ')
+    .slice(0, 100) || 'architectural-tour'
+  return base.endsWith('.archtour') ? base : `${base}.archtour`
+}
+
+export async function saveProjectArchive(
+  scene: SceneData,
+  renderSettings: { drawMode: DrawMode; culling: Culling },
+  options: { handle?: ProjectFileHandle | null; saveAs?: boolean } = {},
+): Promise<{ handle: ProjectFileHandle | null; fileName: string }> {
   const { name, items, lights, environment, hotspots, playerStart } = scene
   const files: Record<string, Uint8Array> = {}
   const objects = await Promise.all(items.map(async item => {
@@ -127,12 +191,38 @@ export async function saveProjectArchive(scene: SceneData, renderSettings: { dra
     files[project.environment.assetPath] = environment.sourceData
   }
   files['project.json'] = strToU8(JSON.stringify(project,null,2))
-  const fileBaseName = name.trim()
-    .replace(/[<>:"\/\\|?*\u0000-\u001f]/g, '-')
-    .replace(/[. ]+$/g, '')
-    .replace(/\s+/g, ' ')
-    .slice(0, 100) || 'architectural-tour'
-  downloadBlob(zipSync(files,{level:6}), `${fileBaseName}.archtour`)
+  const fileName = projectFileName(name)
+  const bytes = zipSync(files,{level:6})
+  const pickerWindow = window as SavePickerWindow
+  let handle = options.saveAs ? null : options.handle ?? null
+
+  // Chromium's File System Access API lets us overwrite the same file reliably.
+  // Without it, retain the browser download fallback (which cannot guarantee overwrite).
+  if (!handle && pickerWindow.showSaveFilePicker) {
+    handle = await pickerWindow.showSaveFilePicker({
+      suggestedName:fileName,
+      types:[{description:'ArchTour project',accept:{'application/zip':['.archtour']}}],
+      excludeAcceptAllOption:true,
+    })
+  }
+  if (!handle) {
+    downloadBlob(bytes,fileName)
+    return {handle:null,fileName}
+  }
+
+  let permission = await handle.queryPermission({mode:'readwrite'})
+  if (permission !== 'granted') permission = await handle.requestPermission({mode:'readwrite'})
+  if (permission !== 'granted') throw new Error('Write permission was not granted. Use Save As to choose the project file again.')
+  const writable = await handle.createWritable()
+  try {
+    await writable.write(bytes)
+    await writable.close()
+  } catch (error) {
+    await writable.abort?.()
+    throw error
+  }
+  await persistProjectHandle(handle)
+  return {handle,fileName:handle.name || fileName}
 }
 
 export async function openProjectArchive(file: File, renderer: THREE.WebGLRenderer) {
