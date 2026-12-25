@@ -117,7 +117,9 @@ function SpawnInspector({ spawn, playerStart, setPlayerStart, onUseViewAsStart, 
     <Section title="Player capsule">
       <Vector label="Feet position" values={playerStart.capsulePosition ?? playerStart.position}
         onChange={(axis,value)=>setPlayerStart(v=>({...v,capsulePosition:(v.capsulePosition??v.position).map((n,i)=>i===axis?value:n) as PlayerStart['position']}))}/>
-      <p className="hint">This controls the physics capsule spawn. Camera A and Camera B have independent transforms in the hierarchy.</p>
+      <Row label="Width"><NumberField label="Player width" min={.3} max={1.5} step={.05} value={playerStart.capsuleWidth ?? .64} onChange={capsuleWidth => setPlayerStart(v => ({...v,capsuleWidth,capsuleHeight:Math.max(v.capsuleHeight ?? 1.8,capsuleWidth+.02)}))}/></Row>
+      <Row label="Height"><NumberField label="Player height" min={(playerStart.capsuleWidth ?? .64)+.02} max={3.5} step={.05} value={playerStart.capsuleHeight ?? 1.8} onChange={capsuleHeight => setPlayerStart(v => ({...v,capsuleHeight:Math.max(capsuleHeight,(v.capsuleWidth ?? .64)+.02)}))}/></Row>
+      <p className="hint">Dimensions are shared by the editor preview, spawn clearance checks, physics capsule, and exported tour. Height must be greater than width.</p>
     </Section>
     <Section title="Camera assignment">
       <Row label="First-person camera"><Select<CameraId> label="First-person camera" value={(playerStart.cameraRoles ?? DEFAULT_CAMERA_ROLES).firstPerson} options={[[ 'camera-a','Camera A' ],[ 'camera-b','Camera B' ]]} onChange={firstPerson => setPlayerStart(v => { const roles=v.cameraRoles ?? DEFAULT_CAMERA_ROLES; return { ...v, cameraRoles:{ firstPerson, thirdPerson:roles.thirdPerson===firstPerson ? (firstPerson==='camera-a'?'camera-b':'camera-a') : roles.thirdPerson } } })}/></Row>
