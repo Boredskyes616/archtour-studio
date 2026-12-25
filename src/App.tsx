@@ -9,6 +9,7 @@ import { PreviewDialog, ShortcutsDialog } from './components/Dialogs'
 import { IconButton } from './ui/controls'
 import Menu, { type MenuEntry } from './ui/Menu'
 import Tooltips from './ui/Tooltips'
+import { DialogsProvider } from './ui/DialogsProvider'
 import { usePanelWidth } from './ui/usePanelWidth'
 import { DEFAULT_CAMERA_ROLES, DEFAULT_PROJECT_NAME, buildTourHtml, exportTourZip, importEnvironmentFile, importModel, clearProjectFileHandle, openProjectArchive, pickProjectFile, persistProjectFileHandle, restoreProjectFileHandle, saveProjectArchive, type ProjectFileHandle, type SceneData } from './projectIO'
 import { useEditor } from './store'
@@ -271,6 +272,11 @@ function AppContent() {
     {showShortcuts && <ShortcutsDialog onClose={() => setShowShortcuts(false)}/>}
     <Tooltips/>
   </main>
+}
+
+
+function AppContent() {
+  return <DialogsProvider><AppContent/></DialogsProvider>
 }
 
 
