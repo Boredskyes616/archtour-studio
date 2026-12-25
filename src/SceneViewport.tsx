@@ -313,31 +313,24 @@ function SceneContents({tool,snap,drawMode,culling,showGrid,showAxes,playerStart
   const roles = playerStart.cameraRoles ?? { firstPerson:'camera-a' as const, thirdPerson:'camera-b' as const }
   const firstPersonCamera = roles.firstPerson === 'camera-a' ? editorCamera : secondCamera
   const thirdPersonCamera = roles.thirdPerson === 'camera-a' ? editorCamera : secondCamera
-  const playerCameraRig = useMemo(() => new THREE.Group(), [])
   const [playerCapsuleObject, setPlayerCapsuleObject] = useState<THREE.Group | null>(null)
+  const capsuleProbe = playerStart.capsulePosition ?? playerStart.position
+  const playerFeet: [number, number, number] = spawn?.feet ?? [capsuleProbe[0], capsuleProbe[1] - PLAYER.eyeHeight, capsuleProbe[2]]
   useEffect(() => {
-    const probe = playerStart.capsulePosition ?? playerStart.position
-    const feet = spawn?.feet ?? [probe[0], probe[1] - PLAYER.eyeHeight, probe[2]]
     const look = new THREE.Vector3(...playerStart.target).sub(new THREE.Vector3(...playerStart.position))
     const yaw = Math.atan2(-look.x, -look.z)
     const pitch = Math.atan2(look.y, Math.hypot(look.x, look.z))
-    playerCameraRig.position.set(feet[0], feet[1], feet[2])
-    playerCameraRig.rotation.order = 'YXZ'
-    playerCameraRig.rotation.set(pitch, yaw, 0)
-    playerCameraRig.add(firstPersonCamera)
     firstPersonCamera.position.set(0, PLAYER.eyeHeight, 0)
-    firstPersonCamera.rotation.set(0, 0, 0)
     firstPersonCamera.rotation.order = 'YXZ'
+    firstPersonCamera.rotation.set(pitch, yaw, 0)
     firstPersonCamera.updateProjectionMatrix()
-    return () => { firstPersonCamera.removeFromParent() }
-  }, [playerCameraRig, firstPersonCamera, playerStart, spawn])
+  }, [firstPersonCamera, playerStart])
   useEffect(() => {
     const active = cameraMode === 'preview' ? firstPersonCamera : thirdPersonCamera
     setThree({ camera: active })
     return () => { setThree({ camera: thirdPersonCamera }) }
   }, [cameraMode, firstPersonCamera, thirdPersonCamera, setThree])
   return <>
-    <primitive object={playerCameraRig}/>
     <color attach="background" args={[BACKGROUND]}/>
     <EnvironmentSetup mode={drawMode}/>
     <DrawModeSetup mode={drawMode}/>
@@ -346,7 +339,7 @@ function SceneContents({tool,snap,drawMode,culling,showGrid,showAxes,playerStart
     <Suspense fallback={null}>{lights.map(light => <LightObject key={light.id} light={light}/>)}</Suspense>
     {lights.map(light => <LightHandle key={light.id} light={light} tool={tool} snap={snap}/>)}
     <SpawnMarker playerStart={playerStart}/>
-    {spawn && (showPlayer || selection?.type === 'spawn') && <PlayerCapsule feet={spawn.feet} onObjectReady={setPlayerCapsuleObject}/>}
+    <PlayerCapsule feet={playerFeet} visible={showPlayer || selection?.type === 'spawn'} onObjectReady={setPlayerCapsuleObject}><primitive object={firstPersonCamera}/></PlayerCapsule>
     {selection?.type === 'spawn' && playerCapsuleObject && tool !== 'select' && <TransformControls
       object={playerCapsuleObject} mode="translate" size={.9}
       translationSnap={snap ? .25 : undefined} rotationSnap={snap ? Math.PI / 12 : undefined} scaleSnap={snap ? .1 : undefined}
