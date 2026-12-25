@@ -8,15 +8,18 @@ interface NodeState {
   quaternion: [number, number, number, number]
   scale: [number, number, number]
   visible: boolean
+  name: string
+  parent: Object3D | null
+  childIndex: number
 }
 interface EditorSnapshot {
   items: SceneItem[]
+  itemNames: Map<string, string>
   lights: LightRecord[]
   environment: EnvironmentSettings
   hotspots: TourHotspot[]
   nodes: Map<Object3D, NodeState>
 }
-/** What the inspector is showing. `null` means scene settings. */
 export type Selection =
   | { type: 'object'; itemId: string; nodeId: string | null }
   | { type: 'light'; id: string }
@@ -32,7 +35,6 @@ interface EditorState {
   past: EditorSnapshot[]
   future: EditorSnapshot[]
   pendingEdit: EditorSnapshot | null
-  /** Bumps whenever scene data is mutated in place, so views can re-read it. */
   revision: number
   addItem: (item: SceneItem) => void
   select: (selection: Selection) => void
@@ -43,13 +45,16 @@ interface EditorState {
   toggleVisibility: (id: string) => void
   toggleNodeVisibility: (node: Object3D) => void
   setNodeTransform: (node: Object3D, key: 'position' | 'rotation' | 'scale', axis: 0 | 1 | 2, value: number) => void
+  renameObject: (itemId: string, nodeId: string | null, name: string) => void
+  deleteObject: (itemId: string, nodeId: string | null) => void
+  duplicateObject: (itemId: string, nodeId: string | null) => void
+  reparentObject: (itemId: string, nodeId: string, targetNodeId: string | null) => void
   setCollider: (id: string, kind: ColliderKind, enabled: boolean) => void
   addLight: (light: LightRecord) => void
   updateLight: (id: string, patch: Partial<LightRecord>) => void
   setEnvironment: (patch: Partial<EnvironmentSettings>) => void
   undo: () => void
   redo: () => void
-  /** Groups a continuous gesture (gizmo drag, slider scrub, typing) into one undo step. */
   beginEdit: () => void
   endEdit: () => void
   canUndo: boolean
@@ -62,27 +67,54 @@ const readNode = (node: Object3D): NodeState => ({
   quaternion: node.quaternion.toArray() as [number,number,number,number],
   scale: node.scale.toArray() as [number,number,number],
   visible: node.visible,
+  name: node.name,
+  parent: node.parent,
+  childIndex: node.parent ? node.parent.children.indexOf(node) : 0,
 })
 const capture = (state: Pick<EditorState,'items'|'lights'|'environment'|'hotspots'>): EditorSnapshot => {
   const nodes = new Map<Object3D, NodeState>()
   for (const item of state.items) item.object.traverse(node => nodes.set(node, readNode(node)))
-  return {items:[...state.items],lights:copyLights(state.lights),environment:{...state.environment},hotspots:copyHotspots(state.hotspots),nodes}
+  return {items:[...state.items],itemNames:new Map(state.items.map(item=>[item.id,item.name])),lights:copyLights(state.lights),environment:{...state.environment},hotspots:copyHotspots(state.hotspots),nodes}
 }
-const restore = (snapshot: EditorSnapshot) => {
-  snapshot.nodes.forEach((saved, node) => {
+const restore = (snapshot: EditorSnapshot, currentItems: SceneItem[]) => {
+  const savedNodes = new Set(snapshot.nodes.keys())
+  for (const item of currentItems) {
+    item.object.traverse(node => { if (!savedNodes.has(node)) node.removeFromParent() })
+    if (!snapshot.items.some(saved=>saved.id===item.id)) item.object.removeFromParent()
+  }
+  // Restore nested relationships before transforms. Roots are reattached by the scene renderer.
+  for (const [node, saved] of snapshot.nodes) {
+    if (saved.parent && savedNodes.has(saved.parent) && node.parent !== saved.parent) {
+      node.removeFromParent()
+      saved.parent.add(node)
+    }
+  }
+  for (const [node, saved] of snapshot.nodes) {
+    node.name = saved.name
     node.position.fromArray(saved.position)
     node.quaternion.fromArray(saved.quaternion)
     node.scale.fromArray(saved.scale)
     if (node.visible !== saved.visible) setNodeHidden(node, !saved.visible)
-  })
+  }
+  for (const [node, saved] of snapshot.nodes) {
+    if (!saved.parent || !savedNodes.has(saved.parent)) continue
+    const siblings = saved.parent.children
+    const currentIndex = siblings.indexOf(node)
+    if (currentIndex >= 0 && currentIndex !== saved.childIndex) {
+      siblings.splice(currentIndex,1)
+      siblings.splice(Math.min(saved.childIndex,siblings.length),0,node)
+    }
+  }
   for (const item of snapshot.items) item.object.visible = item.visible
-  return {items:[...snapshot.items],lights:copyLights(snapshot.lights),environment:{...snapshot.environment},hotspots:copyHotspots(snapshot.hotspots)}
+  const items = snapshot.items.map(item=>({...item,name:snapshot.itemNames.get(item.id)??item.name}))
+  return {items,lights:copyLights(snapshot.lights),environment:{...snapshot.environment},hotspots:copyHotspots(snapshot.hotspots)}
 }
 const differs = (before: EditorSnapshot, state: EditorState) => {
-  const sameList = (a: number[], b: number[]) => a.every((v,i)=>Math.abs(v-b[i])<1e-6)
+  const sameList = (a: number[], b: number[]) => a.length===b.length && a.every((v,i)=>Math.abs(v-b[i])<1e-6)
+  if (before.items.length!==state.items.length || before.items.some((item,i)=>item.id!==state.items[i]?.id || before.itemNames.get(item.id)!==state.items[i]?.name)) return true
   for (const [node, saved] of before.nodes) {
     const now = readNode(node)
-    if (now.visible !== saved.visible || !sameList(now.position,saved.position) || !sameList(now.quaternion,saved.quaternion) || !sameList(now.scale,saved.scale)) return true
+    if (now.visible !== saved.visible || now.name!==saved.name || now.parent!==saved.parent || now.childIndex!==saved.childIndex || !sameList(now.position,saved.position) || !sameList(now.quaternion,saved.quaternion) || !sameList(now.scale,saved.scale)) return true
   }
   const env = (e: EnvironmentSettings) => JSON.stringify([e.name,e.backgroundVisible,e.intensity,e.rotation])
   return JSON.stringify(before.lights) !== JSON.stringify(state.lights)
@@ -91,6 +123,16 @@ const differs = (before: EditorSnapshot, state: EditorState) => {
 }
 const withHistory = (state:EditorState,next:Partial<EditorState>):Partial<EditorState> =>
   state.pendingEdit ? next : ({...next,past:[...state.past.slice(-49),capture(state)],future:[],canUndo:true,canRedo:false})
+const uniqueName = (base:string, used:string[]) => {
+  let name = `${base} Copy`, index = 2
+  while (used.includes(name)) name = `${base} Copy ${index++}`
+  return name
+}
+const findNode = (items:SceneItem[],itemId:string,nodeId:string|null) => {
+  const item=items.find(entry=>entry.id===itemId)
+  if(!item)return {item,node:null as Object3D|null}
+  return {item,node:nodeId?item.object.getObjectByProperty('uuid',nodeId)??null:item.object}
+}
 
 export const useEditor=create<EditorState>((set)=>({
   items:[],selection:null,
@@ -108,23 +150,78 @@ export const useEditor=create<EditorState>((set)=>({
   updateHotspot:(id,patch)=>set(s=>withHistory(s,{hotspots:s.hotspots.map(h=>h.id===id?{...h,...patch}:h)})),
   removeHotspot:id=>set(s=>withHistory(s,{hotspots:s.hotspots.filter(h=>h.id!==id)})),
   toggleVisibility:id=>set(s=>{
-    const next = withHistory(s,{})
+    const next=withHistory(s,{})
     const items=s.items.map(item=>{if(item.id!==id)return item;const visible=!item.visible;item.object.visible=visible;return {...item,visible}})
-    return {...next,items}
+    return {...next,items,revision:s.revision+1}
   }),
   toggleNodeVisibility:node=>set(s=>{
-    const next = withHistory(s,{})
+    const next=withHistory(s,{})
     setNodeHidden(node,node.visible)
     return {...next,revision:s.revision+1}
   }),
   setNodeTransform:(node,key,axis,value)=>set(s=>{
-    const next = withHistory(s,{})
-    if (key==='rotation') {
-      const angles=[node.rotation.x,node.rotation.y,node.rotation.z]
-      angles[axis]=value*Math.PI/180
-      node.rotation.set(angles[0],angles[1],angles[2])
-    } else node[key].setComponent(axis,value)
+    const next=withHistory(s,{})
+    if(key==='rotation'){const angles=[node.rotation.x,node.rotation.y,node.rotation.z];angles[axis]=value*Math.PI/180;node.rotation.set(angles[0],angles[1],angles[2])}
+    else node[key].setComponent(axis,value)
     return {...next,revision:s.revision+1}
+  }),
+  renameObject:(itemId,nodeId,name)=>set(s=>{
+    const clean=name.trim()
+    if(!clean)return s
+    const {item,node}=findNode(s.items,itemId,nodeId)
+    if(!item||!node)return s
+    const next=withHistory(s,{})
+    node.name=clean
+    const items=node===item.object?s.items.map(entry=>entry.id===itemId?{...entry,name:clean}:entry):s.items
+    return {...next,items,revision:s.revision+1}
+  }),
+  deleteObject:(itemId,nodeId)=>set(s=>{
+    const {item,node}=findNode(s.items,itemId,nodeId)
+    if(!item||!node)return s
+    const next=withHistory(s,{})
+    if(node===item.object){
+      const items=s.items.filter(entry=>entry.id!==itemId)
+      return {...next,items,selection:null,revision:s.revision+1}
+    }
+    node.removeFromParent()
+    return {...next,selection:null,revision:s.revision+1}
+  }),
+  duplicateObject:(itemId,nodeId)=>set(s=>{
+    const {item,node}=findNode(s.items,itemId,nodeId)
+    if(!item||!node)return s
+    const next=withHistory(s,{})
+    const clone=node.clone(true)
+    clone.name=uniqueName(node.name,s.items.flatMap(entry=>{const names:string[]=[];entry.object.traverse(n=>names.push(n.name));return names}))
+    if(node===item.object){
+      const id=crypto.randomUUID()
+      const duplicate={...item,id,name:uniqueName(item.name,s.items.map(entry=>entry.name)),object:clone,assetData:item.assetData?.slice()}
+      const index=s.items.findIndex(entry=>entry.id===itemId)
+      const items=[...s.items];items.splice(index+1,0,duplicate)
+      return {...next,items,selection:{type:'object',itemId:id,nodeId:null},revision:s.revision+1}
+    }
+    const parent=node.parent
+    if(!parent)return s
+    const index=parent.children.indexOf(node)
+    parent.add(clone)
+    const current=parent.children.indexOf(clone)
+    parent.children.splice(current,1)
+    parent.children.splice(index+1,0,clone)
+    return {...next,selection:{type:'object',itemId,nodeId:clone.uuid},revision:s.revision+1}
+  }),
+  reparentObject:(itemId,nodeId,targetNodeId)=>set(s=>{
+    const {item,node}=findNode(s.items,itemId,nodeId)
+    if(!item||!node||node===item.object)return s
+    const target=targetNodeId?item.object.getObjectByProperty('uuid',targetNodeId):item.object
+    if(!target||target===node||node.getObjectById(target.id))return s
+    const next=withHistory(s,{})
+    node.updateWorldMatrix(true,false)
+    target.updateWorldMatrix(true,false)
+    const world=node.matrixWorld.clone()
+    target.add(node)
+    const local=target.matrixWorld.clone().invert().multiply(world)
+    local.decompose(node.position,node.quaternion,node.scale)
+    node.updateMatrix()
+    return {...next,selection:{type:'object',itemId,nodeId},revision:s.revision+1}
   }),
   setCollider:(id,kind,enabled)=>set(s=>withHistory(s,{items:s.items.map(item=>item.id===id?{...item,collider:{enabled,kind,isStatic:true}}:item)})),
   addLight:light=>set(s=>withHistory(s,{lights:[...s.lights,light],selection:{type:'light',id:light.id}})),
@@ -132,13 +229,13 @@ export const useEditor=create<EditorState>((set)=>({
   setEnvironment:patch=>set(s=>withHistory(s,{environment:{...s.environment,...patch}})),
   undo:()=>set(s=>{
     if(!s.past.length)return s
-    const previous=s.past[s.past.length-1], current=capture(s)
-    return {...restore(previous),pendingEdit:null,revision:s.revision+1,past:s.past.slice(0,-1),future:[current,...s.future].slice(0,50),canUndo:s.past.length>1,canRedo:true}
+    const previous=s.past[s.past.length-1],current=capture(s)
+    return {...restore(previous,s.items),selection:null,pendingEdit:null,revision:s.revision+1,past:s.past.slice(0,-1),future:[current,...s.future].slice(0,50),canUndo:s.past.length>1,canRedo:true}
   }),
   redo:()=>set(s=>{
     if(!s.future.length)return s
-    const next=s.future[0], current=capture(s)
-    return {...restore(next),pendingEdit:null,revision:s.revision+1,past:[...s.past,current].slice(-50),future:s.future.slice(1),canUndo:true,canRedo:s.future.length>1}
+    const next=s.future[0],current=capture(s)
+    return {...restore(next,s.items),selection:null,pendingEdit:null,revision:s.revision+1,past:[...s.past,current].slice(-50),future:s.future.slice(1),canUndo:true,canRedo:s.future.length>1}
   }),
   beginEdit:()=>set(s=>s.pendingEdit?s:{pendingEdit:capture(s)}),
   endEdit:()=>set(s=>{
