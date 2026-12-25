@@ -134,7 +134,7 @@ const updateFirstPersonCamera=()=>{
 }
 const onFirstPersonKeyDown=(event:KeyboardEvent)=>{
   const key=event.key.toLowerCase()
-  if(!movementKeys.has(key))return
+  if(activeCamera!==firstPersonCamera||!movementKeys.has(key))return
   if((event.target as HTMLElement|null)?.closest('input,textarea,select,[contenteditable="true"]'))return
   event.preventDefault()
   keys.add(key)
@@ -142,13 +142,13 @@ const onFirstPersonKeyDown=(event:KeyboardEvent)=>{
 const onFirstPersonKeyUp=(event:KeyboardEvent)=>keys.delete(event.key.toLowerCase())
 const onFirstPersonBlur=()=>{keys.clear();dragging=false}
 const onFirstPersonPointerDown=(event:PointerEvent)=>{
-  if(event.button!==0)return
+  if(activeCamera!==firstPersonCamera||event.button!==0)return
   dragging=true
   lastPointer={x:event.clientX,y:event.clientY}
   event.preventDefault()
 }
 const onFirstPersonPointerMove=(event:PointerEvent)=>{
-  if(!dragging)return
+  if(!dragging||activeCamera!==firstPersonCamera)return
   const dx=event.clientX-lastPointer.x,dy=event.clientY-lastPointer.y
   lastPointer={x:event.clientX,y:event.clientY}
   yaw-=dx*.0028
