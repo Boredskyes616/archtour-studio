@@ -309,7 +309,7 @@ function SceneContents({tool,snap,drawMode,culling,showGrid,showAxes,playerStart
     <SpawnMarker playerStart={playerStart}/>
     {spawn && (showPlayer || selection?.type === 'spawn') && <PlayerCapsule feet={spawn.feet} onObjectReady={setPlayerCapsuleObject}/>}
     {selection?.type === 'spawn' && playerCapsuleObject && tool !== 'select' && <TransformControls
-      object={playerCapsuleObject} mode={tool} size={.9}
+      object={playerCapsuleObject} mode="translate" size={.9}
       translationSnap={snap ? .25 : undefined} rotationSnap={snap ? Math.PI / 12 : undefined} scaleSnap={snap ? .1 : undefined}
       onMouseUp={() => {
         const feet = playerCapsuleObject.position
