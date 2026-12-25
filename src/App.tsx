@@ -274,11 +274,6 @@ function AppContent() {
 }
 
 
-function AppContent() {
-  return <DialogsProvider><AppContent/></DialogsProvider>
-}
-
-
 export default function App() {
   return <DialogsProvider><AppContent/></DialogsProvider>
 }
