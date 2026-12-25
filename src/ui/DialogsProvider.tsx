@@ -10,18 +10,22 @@ const Context=createContext<DialogApi|null>(null)
 export function DialogsProvider({children}:{children:ReactNode}){
   const [active,setActive]=useState<DialogRequest|null>(null)
   const queue=useRef<DialogRequest[]>([])
+  const activeRef=useRef<DialogRequest|null>(null)
   const sequence=useRef(0)
   const input=useRef<HTMLInputElement>(null)
   const dialog=useRef<HTMLDialogElement>(null)
   const enqueue=useCallback((kind:DialogKind,message:string,title:string,defaultValue?:string)=>new Promise<string|boolean|void>(resolve=>{
     const request:DialogRequest={id:++sequence.current,kind,title,message,defaultValue,resolve}
-    if(!active)setActive(request);else queue.current.push(request)
-  }),[active])
+    if(!activeRef.current){activeRef.current=request;setActive(request)}else queue.current.push(request)
+  }),[])
   const settle=useCallback((value:string|boolean|void)=>{
-    if(!active)return
-    active.resolve(value)
-    setActive(queue.current.shift()??null)
-  },[active])
+    const current=activeRef.current
+    if(!current)return
+    current.resolve(value)
+    const next=queue.current.shift()??null
+    activeRef.current=next
+    setActive(next)
+  },[])
   useEffect(()=>{
     const element=dialog.current
     if(!element||!active)return
