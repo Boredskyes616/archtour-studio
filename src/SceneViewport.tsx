@@ -166,6 +166,19 @@ function DrawModeSetup({mode}:{mode:DrawMode}) {
 /** Exposes camera actions to the toolbar and inspector, which live outside the canvas. */
 function CameraRig({ onReady, playerStart }: { onReady: (api: ViewportApi) => void; playerStart: PlayerStart }) {
   const camera = useThree(s => s.camera)
+  const items = useEditor(s => s.items)
+  useFrame(() => {
+    const bounds = new THREE.Box3()
+    items.forEach(item => { if (item.visible) bounds.expandByObject(item.object) })
+    if (bounds.isEmpty()) return
+    const sphere = bounds.getBoundingSphere(new THREE.Sphere())
+    const distance = camera.position.distanceTo(sphere.center)
+    const near = Math.max(.02, distance - sphere.radius * 1.2)
+    const far = Math.max(near + 10, distance + sphere.radius * 2.2)
+    if (Math.abs(camera.near - near) > .01 || Math.abs(camera.far - far) > .1) {
+      camera.near = near; camera.far = far; camera.updateProjectionMatrix()
+    }
+  })
   const controls = useThree(s => s.controls) as unknown as { target: THREE.Vector3; update: () => void } | null
   useEffect(() => {
     if (!controls) return
@@ -250,5 +263,5 @@ function SceneContents({tool,snap,drawMode,culling,showGrid,showAxes,playerStart
   </>
 }
 export default function SceneViewport(props: ViewportProps) {
-  return <Canvas onPointerMissed={(e) => { if (e.type === 'click') useEditor.getState().select(null) }} onCreated={({gl})=>props.onRendererReady(gl)} shadows camera={{position:[8,6,10],fov:45}} gl={{antialias:true,powerPreference:'high-performance'}}><SceneContents {...props}/></Canvas>
+  return <Canvas onPointerMissed={(e) => { if (e.type === 'click') useEditor.getState().select(null) }} onCreated={({gl})=>props.onRendererReady(gl)} shadows camera={{position:[8,6,10],fov:45}} gl={{antialias:true,powerPreference:'high-performance',logarithmicDepthBuffer:true}}><SceneContents {...props}/></Canvas>
 }
