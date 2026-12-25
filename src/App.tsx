@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { zipSync, unzipSync, strToU8, strFromU8 } from 'fflate'
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+import { createGLTFLoader } from './gltf'
 import { RGBELoader } from 'three/addons/loaders/RGBELoader.js'
 import { EXRLoader } from 'three/addons/loaders/EXRLoader.js'
 import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js'
@@ -25,6 +25,7 @@ export default function App() {
   const canUndo = useEditor(s => s.canUndo), canRedo = useEditor(s => s.canRedo)
   const [tab,setTab] = useState<'scene'|'assets'>('scene'), [lightKind,setLightKind] = useState<LightKind>('point')
   const [status,setStatus] = useState('All changes saved')
+  const [renderer,setRenderer] = useState<THREE.WebGLRenderer | null>(null)
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -43,12 +44,16 @@ export default function App() {
     for (const file of Array.from(files)) {
       const url = URL.createObjectURL(file)
       try {
-        const gltf = await new GLTFLoader().loadAsync(url), object = gltf.scene
+        if (!renderer) throw new Error('3D renderer is still initializing. Please retry in a moment.')
+        const {loader,dispose} = createGLTFLoader(renderer)
+        let gltf
+        try { gltf = await loader.loadAsync(url) } finally { dispose() }
+        const object = gltf.scene
         object.name = file.name.replace(/\.[^.]+$/, '')
         object.traverse(child => { if ((child as THREE.Mesh).isMesh) { const mesh = child as THREE.Mesh; mesh.castShadow = true; mesh.receiveShadow = true } })
         addItem({ id: uid(), name: object.name || file.name, object, visible: true, assetData: new Uint8Array(await file.arrayBuffer()), assetFileName: file.name })
         setStatus(`Imported ${file.name}`)
-      } catch (error) { console.error(error); setStatus(`Could not import ${file.name}; use GLB or GLTF.`) }
+      } catch (error) { console.error('GLTF import failed:', error); const detail = error instanceof Error ? error.message : String(error); setStatus(`Import failed · ${detail.slice(0,110)}`) }
       finally { URL.revokeObjectURL(url) }
     }
     if (modelInput.current) modelInput.current.value = ''
@@ -116,7 +121,8 @@ export default function App() {
       if (!archive['project.json']) throw new Error('Missing project.json')
       const project = JSON.parse(strFromU8(archive['project.json']))
       if (project.format !== 'archtour-project' || project.schemaVersion !== 1) throw new Error('Unsupported project format')
-      const loader = new GLTFLoader()
+      if (!renderer) throw new Error('3D renderer is still initializing. Please retry in a moment.')
+      const {loader,dispose} = createGLTFLoader(renderer)
       const loaded = await Promise.all(project.objects.map(async (record: any) => {
         if (!record.assetPath || !archive[record.assetPath]) throw new Error(`Missing model asset for ${record.name}`)
         const bytes = archive[record.assetPath]
@@ -130,6 +136,7 @@ export default function App() {
         object.visible = record.visible
         return { id:record.id,name:record.name,visible:record.visible,collider:record.collider,object,assetData:bytes,assetFileName:record.assetPath.split('/').pop() }
       }))
+      dispose()
       let nextEnvironment: any = { ...project.environment, texture:undefined, sourceData:undefined, sourceFileName:undefined }
       if (project.environment.assetPath && archive[project.environment.assetPath]) {
         const bytes = archive[project.environment.assetPath], name = project.environment.assetPath.toLowerCase()
@@ -181,7 +188,7 @@ export default function App() {
       </aside>
       <section className="center-panel">
         <div className="viewport-toolbar"><div className="viewport-label"><span className="live-dot"/> VIEWPORT <span className="muted">/ PERSPECTIVE</span></div><div className="toolbar-right"><button className="tool-button" title="Import model" onClick={()=>modelInput.current?.click()}><FileUp size={14}/></button><span className="toolbar-separator"/><span className="viewport-mode">3D</span></div></div>
-        <SceneViewport/>
+        <SceneViewport onRendererReady={setRenderer}/>
         <div className="bottom-status"><span>{items.length} OBJECTS</span><span>{lights.length} LIGHTS</span><span>COLLISIONS · MANUAL</span><span className="status-spacer"/><span><Command size={11}/> Z / SHIFT+Z UNDO / REDO</span></div>
       </section>
       <aside className="right-panel"><div className="inspector-title"><Settings2 size={14}/> <span>INSPECTOR</span><span className="inspector-context">{selected ? 'OBJECT' : 'SCENE'}</span></div>
