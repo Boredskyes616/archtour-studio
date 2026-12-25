@@ -16,7 +16,7 @@ import type { ColliderKind } from './types'
 
 type TourData = {
   title:string
-  playerStart?:{position:[number,number,number];target:[number,number,number];capsulePosition?:[number,number,number];cameraRoles?:{firstPerson:'camera-a'|'camera-b';thirdPerson:'camera-a'|'camera-b'}}
+  playerStart?:{position:[number,number,number];target:[number,number,number];capsulePosition?:[number,number,number];cameraRoles?:{firstPerson:'camera-a'|'camera-b';thirdPerson:'camera-a'|'camera-b'};cameras?:{cameraA:{position:[number,number,number];target:[number,number,number];fov:number};cameraB:{position:[number,number,number];target:[number,number,number];fov:number}}}
   drawMode?:DrawMode
   culling?:Culling
   models:Array<{name:string;visible:boolean;collider?:ColliderKind;data:string}>
@@ -46,26 +46,32 @@ cameraA.name='Camera A';cameraB.name='Camera B'
 const roles=data.playerStart?.cameraRoles??{firstPerson:'camera-a' as const,thirdPerson:'camera-b' as const}
 const firstPersonCamera=roles.firstPerson==='camera-a'?cameraA:cameraB
 const thirdPersonCamera=roles.thirdPerson==='camera-a'?cameraA:cameraB
+const defaultCameraPosition=data.playerStart?.position ?? [8,6,10]
+const defaultCameraTarget=data.playerStart?.target ?? [0,1,0]
+const cameraTransforms=data.playerStart?.cameras
+const cameraAData=cameraTransforms?.cameraA??{position:defaultCameraPosition,target:defaultCameraTarget,fov:48}
+const cameraBData=cameraTransforms?.cameraB??{position:[8,6,10] as [number,number,number],target:[0,1,0] as [number,number,number],fov:48}
+for(const [viewCamera,transform] of [[cameraA,cameraAData],[cameraB,cameraBData]] as const){
+  viewCamera.position.fromArray(transform.position)
+  viewCamera.lookAt(new THREE.Vector3(...transform.target))
+  viewCamera.fov=transform.fov
+  viewCamera.updateProjectionMatrix()
+}
 const camera=thirdPersonCamera
-camera.position.fromArray(data.playerStart?.position ?? [8,6,10])
+const thirdPersonData=roles.thirdPerson==='camera-a'?cameraAData:cameraBData
 const controls=new OrbitControls(camera,renderer.domElement)
 controls.enableDamping=true
 controls.dampingFactor=.06
-controls.target.fromArray(data.playerStart?.target ?? [0,1,0])
-const playerCameraAnchor=new THREE.Group()
-playerCameraAnchor.name='Player camera anchor'
-scene.add(playerCameraAnchor)
-playerCameraAnchor.add(firstPersonCamera)
-const initialCameraPosition=data.playerStart?.position ?? [8,6,10]
-const initialCameraTarget=data.playerStart?.target ?? [0,1,0]
+controls.target.fromArray(thirdPersonData.target)
+const firstPersonData=roles.firstPerson==='camera-a'?cameraAData:cameraBData
+const initialCameraPosition=firstPersonData.position
+const initialCameraTarget=firstPersonData.target
 const initialLook=new THREE.Vector3(...initialCameraTarget).sub(new THREE.Vector3(...initialCameraPosition))
 const initialYaw=Math.atan2(-initialLook.x,-initialLook.z)
 const initialPitch=Math.atan2(initialLook.y,Math.hypot(initialLook.x,initialLook.z))
-playerCameraAnchor.position.set(initialCameraPosition[0],initialCameraPosition[1]-PLAYER.eyeHeight,initialCameraPosition[2])
-playerCameraAnchor.rotation.order='YXZ'
-playerCameraAnchor.rotation.set(initialPitch,initialYaw,0)
-firstPersonCamera.position.set(0,PLAYER.eyeHeight,0)
-firstPersonCamera.rotation.set(0,0,0)
+firstPersonCamera.position.set(initialCameraPosition[0],initialCameraPosition[1],initialCameraPosition[2])
+firstPersonCamera.rotation.order='YXZ'
+firstPersonCamera.rotation.set(initialPitch,initialYaw,0)
 let activeCamera:THREE.PerspectiveCamera=thirdPersonCamera
 RectAreaLightUniformsLib.init()
 for(const light of data.lights||[]){
@@ -118,7 +124,7 @@ async function startWalking(colliders:ColliderEntry[]){
   if(!colliders.length)return false
   await RAPIER.init()
   const startPosition=data.playerStart?.capsulePosition??data.playerStart?.position??[8,6,10]
-  const cameraStart=data.playerStart?.position??[8,6,10],target=data.playerStart?.target??[0,1,0]
+  const cameraStart=firstPersonData.position,target=firstPersonData.target
   const {world,count}=buildWorld(colliders)
   const spawn=resolveSpawn(world,count,startPosition)
   canvas!.dataset.spawn=spawn.status
@@ -128,12 +134,11 @@ async function startWalking(colliders:ColliderEntry[]){
   // In walking mode the camera is owned by the physics character, not by the
   // editor's free camera position. Keep only the saved look direction; carrying
   // the editor camera's positional offset makes the visitor appear to fly away.
-  playerCameraAnchor.position.copy(new THREE.Vector3(...spawn.feet))
+  firstPersonCamera.position.set(spawn.feet[0],spawn.feet[1]+PLAYER.eyeHeight,spawn.feet[2])
   const look=new THREE.Vector3(...target).sub(new THREE.Vector3(...cameraStart))
   if(look.lengthSq()>1e-6){yaw=Math.atan2(-look.x,-look.z);pitch=Math.atan2(look.y,Math.hypot(look.x,look.z))}
   controls.enabled=false
-  playerCameraAnchor.rotation.order='YXZ';playerCameraAnchor.rotation.set(pitch,yaw,0)
-  firstPersonCamera.rotation.order='YXZ';firstPersonCamera.fov=PLAYER.fieldOfView;firstPersonCamera.updateProjectionMatrix()
+  firstPersonCamera.rotation.order='YXZ';firstPersonCamera.rotation.set(pitch,yaw,0);firstPersonCamera.fov=PLAYER.fieldOfView;firstPersonCamera.updateProjectionMatrix()
   activeCamera=firstPersonCamera
   canvas!.dataset.mode='walk';canvas!.style.touchAction='none'
   const help=document.querySelector<HTMLElement>('#tour-help')
@@ -163,8 +168,9 @@ function walk(delta:number){
     if(currentFeet.y<previousFeet.y&&currentFeet.y<-500){player.respawn();currentFeet.fromArray(player.feet());previousFeet.copy(currentFeet)}
     accumulator-=PLAYER.fixedStep
   }
-  playerCameraAnchor.position.lerpVectors(previousFeet,currentFeet,accumulator/PLAYER.fixedStep)
-  playerCameraAnchor.rotation.set(pitch,yaw,0)
+  firstPersonCamera.position.lerpVectors(previousFeet,currentFeet,accumulator/PLAYER.fixedStep)
+  firstPersonCamera.position.y+=PLAYER.eyeHeight
+  firstPersonCamera.rotation.set(pitch,yaw,0)
   canvas!.dataset.player=[...currentFeet.toArray().map(n=>n.toFixed(3)),player.grounded?1:0].join(',')
 }
 // The editor draw mode selected at export time, carried into the tour.

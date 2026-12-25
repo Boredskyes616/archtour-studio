@@ -110,21 +110,41 @@ function SpawnInspector({ spawn, playerStart, setPlayerStart, onUseViewAsStart, 
     <Section title="Player capsule">
       <Vector label="Feet position" values={playerStart.capsulePosition ?? playerStart.position}
         onChange={(axis,value)=>setPlayerStart(v=>({...v,capsulePosition:(v.capsulePosition??v.position).map((n,i)=>i===axis?value:n) as PlayerStart['position']}))}/>
-      <p className="hint">This controls the physics capsule spawn independently of the camera.</p>
+      <p className="hint">This controls the physics capsule spawn. Camera A and Camera B have independent transforms in the hierarchy.</p>
     </Section>
     <Section title="Camera assignment">
       <Row label="First-person camera"><Select<CameraId> label="First-person camera" value={(playerStart.cameraRoles ?? DEFAULT_CAMERA_ROLES).firstPerson} options={[[ 'camera-a','Camera A' ],[ 'camera-b','Camera B' ]]} onChange={firstPerson => setPlayerStart(v => { const roles=v.cameraRoles ?? DEFAULT_CAMERA_ROLES; return { ...v, cameraRoles:{ firstPerson, thirdPerson:roles.thirdPerson===firstPerson ? (firstPerson==='camera-a'?'camera-b':'camera-a') : roles.thirdPerson } } })}/></Row>
       <Row label="Third-person camera"><Select<CameraId> label="Third-person camera" value={(playerStart.cameraRoles ?? DEFAULT_CAMERA_ROLES).thirdPerson} options={[[ 'camera-a','Camera A' ],[ 'camera-b','Camera B' ]]} onChange={thirdPerson => setPlayerStart(v => { const roles=v.cameraRoles ?? DEFAULT_CAMERA_ROLES; return { ...v, cameraRoles:{ thirdPerson, firstPerson:roles.firstPerson===thirdPerson ? (thirdPerson==='camera-a'?'camera-b':'camera-a') : roles.firstPerson } } })}/></Row>
-      <p className="hint">The assigned first-person camera is attached to the player. The other camera remains independent for free-fly and orbit navigation.</p>
+      <p className="hint">Both cameras are independent scene objects. The assigned first-person camera follows the player during preview; the other remains available for orbit navigation.</p>
     </Section>
-    <Section title="First-person camera transform">
-      {(['position','target'] as const).map(key => <Vector key={key} label={key === 'position' ? 'Position' : 'Look at'} values={playerStart[key]}
-        onChange={(axis, value) => setPlayerStart(v => ({ ...v, [key]: v[key].map((n, i) => i === axis ? value : n) as PlayerStart['position'] }))}/>)}
-      <button type="button" className="btn block" onClick={onUseViewAsStart}><Camera size={13}/>Use current view</button>
-      <button type="button" className="btn block" onClick={onLookThroughStart}><Eye size={13}/>Look through</button>
-      <button type="button" className="btn block ghost" onClick={() => setPlayerStart(() => DEFAULT_PLAYER_START)}>Reset</button>
-      <p className="hint">Camera position and look direction are independent from the capsule spawn. {spawn && SPAWN_MESSAGES[spawn.status]}</p>
+    <Section title="Viewport">
+      <button type="button" className="btn block" onClick={onUseViewAsStart}><Camera size={13}/>Use current view for orbit camera</button>
+      <button type="button" className="btn block" onClick={onLookThroughStart}><Eye size={13}/>Preview assigned first-person camera</button>
+      <button type="button" className="btn block ghost" onClick={() => setPlayerStart(() => DEFAULT_PLAYER_START)}>Reset player and cameras</button>
+      <p className="hint">{spawn && SPAWN_MESSAGES[spawn.status]}</p>
     </Section>
+  </>
+}
+
+function CameraInspector({ id, playerStart, setPlayerStart }: { id: CameraId; playerStart: PlayerStart; setPlayerStart: InspectorProps['setPlayerStart'] }) {
+  const key = id === 'camera-a' ? 'cameraA' : 'cameraB'
+  const defaults = {
+    cameraA: { position: playerStart.position, target: playerStart.target, fov: 45 },
+    cameraB: { position: [8,6,10] as [number,number,number], target: [0,1,0] as [number,number,number], fov: 45 },
+  }
+  const value = playerStart.cameras?.[key] ?? defaults[key]
+  const update = (patch: Partial<typeof value>) => setPlayerStart(current => {
+    const currentCameras = current.cameras ?? defaults
+    return { ...current, cameras: { ...currentCameras, [key]: { ...currentCameras[key], ...patch } } }
+  })
+  return <>
+    <Header icon={<Camera size={14}/>} title={id === 'camera-a' ? 'Camera A' : 'Camera B'} kind="Camera"/>
+    <Section title="Transform">
+      <Vector label="Position" values={value.position} onChange={(axis, n) => update({position:value.position.map((v,i)=>i===axis?n:v) as [number,number,number]})}/>
+      <Vector label="Look at" values={value.target} onChange={(axis, n) => update({target:value.target.map((v,i)=>i===axis?n:v) as [number,number,number]})}/>
+      <Row label="Field of view"><NumberField label="Field of view" prefix="°" min={10} max={120} value={value.fov} onChange={fov => update({fov})}/></Row>
+    </Section>
+    <p className="hint">This camera is an independent scene object. Select it in the hierarchy to move, rotate, or configure it.</p>
   </>
 }
 
@@ -158,6 +178,7 @@ export default function Inspector(props: InspectorProps) {
   useEditor(s => s.revision)
   let body = <SceneInspector {...props}/>
   if (selection?.type === 'spawn') body = <SpawnInspector {...props}/>
+  if (selection?.type === 'camera') body = <CameraInspector id={selection.id} playerStart={props.playerStart} setPlayerStart={props.setPlayerStart}/>
   if (selection?.type === 'light') {
     const light = lights.find(l => l.id === selection.id)
     if (light) body = <LightInspector key={light.id} light={light}/>

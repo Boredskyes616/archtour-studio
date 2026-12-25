@@ -1,6 +1,8 @@
 import { create } from 'zustand'
 import type { Object3D } from 'three'
 import type { SceneItem, LightRecord, EnvironmentSettings, ColliderKind, TourHotspot } from './types'
+import type { PlayerStart } from './projectIO'
+import { DEFAULT_PLAYER_START } from './projectIO'
 import { setNodeHidden } from './visibility'
 
 interface NodeState {
@@ -19,12 +21,14 @@ interface EditorSnapshot {
   lights: LightRecord[]
   environment: EnvironmentSettings
   hotspots: TourHotspot[]
+  playerStart: PlayerStart
   nodes: Map<Object3D, NodeState>
 }
 export type Selection =
   | { type: 'object'; itemId: string; nodeId: string | null }
   | { type: 'light'; id: string }
   | { type: 'spawn' }
+  | { type: 'camera'; id: 'camera-a' | 'camera-b' }
   | null
 
 interface EditorState {
@@ -33,13 +37,15 @@ interface EditorState {
   lights: LightRecord[]
   environment: EnvironmentSettings
   hotspots: TourHotspot[]
+  playerStart: PlayerStart
   past: EditorSnapshot[]
   future: EditorSnapshot[]
   pendingEdit: EditorSnapshot | null
   revision: number
   addItem: (item: SceneItem) => void
   select: (selection: Selection) => void
-  replaceProject: (items: SceneItem[], lights: LightRecord[], environment: EnvironmentSettings, hotspots?: TourHotspot[]) => void
+  replaceProject: (items: SceneItem[], lights: LightRecord[], environment: EnvironmentSettings, hotspots?: TourHotspot[], playerStart?: PlayerStart) => void
+  setPlayerStart: (update: (value: PlayerStart) => PlayerStart) => void
   addHotspot: (hotspot: TourHotspot) => void
   updateHotspot: (id: string, patch: Partial<TourHotspot>) => void
   removeHotspot: (id: string) => void
@@ -74,10 +80,11 @@ const readNode = (node: Object3D): NodeState => ({
   childIndex: node.parent ? node.parent.children.indexOf(node) : 0,
   collider: node.userData.archtourCollider ? { ...node.userData.archtourCollider } : undefined,
 })
-const capture = (state: Pick<EditorState,'items'|'lights'|'environment'|'hotspots'>): EditorSnapshot => {
+const copyPlayerStart = (value: PlayerStart): PlayerStart => ({...value,position:[...value.position],target:[...value.target],capsulePosition:value.capsulePosition?[...value.capsulePosition]:undefined,cameraRoles:value.cameraRoles?{...value.cameraRoles}:undefined,cameras:value.cameras?{cameraA:{...value.cameras.cameraA,position:[...value.cameras.cameraA.position],target:[...value.cameras.cameraA.target]},cameraB:{...value.cameras.cameraB,position:[...value.cameras.cameraB.position],target:[...value.cameras.cameraB.target]}}:undefined})
+const capture = (state: Pick<EditorState,'items'|'lights'|'environment'|'hotspots'|'playerStart'>): EditorSnapshot => {
   const nodes = new Map<Object3D, NodeState>()
   for (const item of state.items) item.object.traverse(node => nodes.set(node, readNode(node)))
-  return {items:[...state.items],itemNames:new Map(state.items.map(item=>[item.id,item.name])),lights:copyLights(state.lights),environment:{...state.environment},hotspots:copyHotspots(state.hotspots),nodes}
+  return {items:[...state.items],itemNames:new Map(state.items.map(item=>[item.id,item.name])),lights:copyLights(state.lights),environment:{...state.environment},hotspots:copyHotspots(state.hotspots),playerStart:copyPlayerStart(state.playerStart),nodes}
 }
 const restore = (snapshot: EditorSnapshot, currentItems: SceneItem[]) => {
   const savedNodes = new Set(snapshot.nodes.keys())
@@ -114,7 +121,7 @@ const restore = (snapshot: EditorSnapshot, currentItems: SceneItem[]) => {
   }
   for (const item of snapshot.items) item.object.visible = item.visible
   const items = snapshot.items.map(item=>({...item,name:snapshot.itemNames.get(item.id)??item.name}))
-  return {items,lights:copyLights(snapshot.lights),environment:{...snapshot.environment},hotspots:copyHotspots(snapshot.hotspots)}
+  return {items,lights:copyLights(snapshot.lights),environment:{...snapshot.environment},hotspots:copyHotspots(snapshot.hotspots),playerStart:copyPlayerStart(snapshot.playerStart)}
 }
 const differs = (before: EditorSnapshot, state: EditorState) => {
   const sameList = (a: number[], b: number[]) => a.length===b.length && a.every((v,i)=>Math.abs(v-b[i])<1e-6)
@@ -129,6 +136,7 @@ const differs = (before: EditorSnapshot, state: EditorState) => {
   const env = (e: EnvironmentSettings) => JSON.stringify([e.name,e.backgroundVisible,e.intensity,e.rotation])
   return JSON.stringify(before.lights) !== JSON.stringify(state.lights)
     || JSON.stringify(before.hotspots) !== JSON.stringify(state.hotspots)
+    || JSON.stringify(before.playerStart) !== JSON.stringify(state.playerStart)
     || env(before.environment) !== env(state.environment)
 }
 const withHistory = (state:EditorState,next:Partial<EditorState>):Partial<EditorState> =>
@@ -151,11 +159,12 @@ export const useEditor=create<EditorState>((set)=>({
     {id:'light-sun',name:'Sun',kind:'directional',color:'#fff1dc',intensity:2.2,position:[5,8,4],castShadow:true}
   ],
   environment:{name:'Default environment',backgroundVisible:false,intensity:1,rotation:0},
-  hotspots:[],
+  hotspots:[],playerStart:copyPlayerStart(DEFAULT_PLAYER_START),
   past:[],future:[],pendingEdit:null,revision:0,canUndo:false,canRedo:false,
   addItem:item=>set(s=>withHistory(s,{items:[...s.items,item],selection:{type:'object',itemId:item.id,nodeId:null}})),
   select:selection=>set({selection}),
-  replaceProject:(items,lights,environment,hotspots=[])=>set({items,selection:null,lights,environment,hotspots:copyHotspots(hotspots),past:[],future:[],pendingEdit:null,canUndo:false,canRedo:false}),
+  replaceProject:(items,lights,environment,hotspots=[],playerStart=DEFAULT_PLAYER_START)=>set({items,selection:null,lights,environment,hotspots:copyHotspots(hotspots),playerStart:copyPlayerStart(playerStart),past:[],future:[],pendingEdit:null,canUndo:false,canRedo:false}),
+  setPlayerStart:update=>set(s=>({ ...withHistory(s,{playerStart:copyPlayerStart(update(copyPlayerStart(s.playerStart)))}), revision:s.revision+1 })),
   addHotspot:hotspot=>set(s=>withHistory(s,{hotspots:[...s.hotspots,hotspot]})),
   updateHotspot:(id,patch)=>set(s=>withHistory(s,{hotspots:s.hotspots.map(h=>h.id===id?{...h,...patch}:h)})),
   removeHotspot:id=>set(s=>withHistory(s,{hotspots:s.hotspots.filter(h=>h.id!==id)})),

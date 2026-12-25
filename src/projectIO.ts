@@ -10,12 +10,14 @@ import type { EnvironmentSettings, LightRecord, SceneItem, TourHotspot } from '.
 
 export type CameraId = 'camera-a' | 'camera-b'
 export type CameraRoles = { firstPerson: CameraId; thirdPerson: CameraId }
-export type PlayerStart = { position: [number,number,number]; target: [number,number,number]; capsulePosition?: [number,number,number]; cameraRoles?: CameraRoles }
+export type CameraTransform = { position: [number,number,number]; target: [number,number,number]; fov: number }
+export type CameraTransforms = { cameraA: CameraTransform; cameraB: CameraTransform }
+export type PlayerStart = { position: [number,number,number]; target: [number,number,number]; capsulePosition?: [number,number,number]; cameraRoles?: CameraRoles; cameras?: CameraTransforms }
 export type DrawMode = 'shaded'|'wireframe'|'depth'|'normals'
 export type Culling = { frustum:boolean; side:'front'|'back'|'double'; depthTest:boolean; depthWrite:boolean }
 
 export const DEFAULT_CAMERA_ROLES: CameraRoles = { firstPerson:'camera-a', thirdPerson:'camera-b' }
-export const DEFAULT_PLAYER_START: PlayerStart = { position:[8,6,10], target:[0,1,0], capsulePosition:[8,6,10], cameraRoles:DEFAULT_CAMERA_ROLES }
+export const DEFAULT_PLAYER_START: PlayerStart = { position:[8,6,10], target:[0,1,0], capsulePosition:[8,6,10], cameraRoles:DEFAULT_CAMERA_ROLES, cameras:{ cameraA:{position:[8,6,10],target:[0,1,0],fov:45}, cameraB:{position:[8,6,10],target:[0,1,0],fov:45} } }
 export const DEFAULT_CULLING: Culling = { frustum:false, side:'double', depthTest:true, depthWrite:true }
 export const DEFAULT_PROJECT_NAME = 'Untitled Architectural Tour'
 

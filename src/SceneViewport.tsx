@@ -1,7 +1,7 @@
 import { Canvas, type ThreeEvent, useFrame, useThree } from '@react-three/fiber'
 import { GizmoHelper, GizmoViewport, Grid, OrbitControls, TransformControls } from '@react-three/drei'
 import { Physics, RigidBody, CuboidCollider, BallCollider, CapsuleCollider, ConvexHullCollider, TrimeshCollider } from '@react-three/rapier'
-import { Suspense, useEffect, useMemo, useState } from 'react'
+import { Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { RectAreaLightUniformsLib } from 'three/addons/lights/RectAreaLightUniformsLib.js'
 import { useEditor } from './store'
@@ -67,56 +67,60 @@ function SpawnMarker({ playerStart }: { playerStart: PlayerStart }) {
     <primitive object={line}/>
   </group>
 }
-/** Editor-only camera representation with its own translate/rotate gizmo. */
-function PlayerCameraGizmo({ playerStart, tool, snap, setPlayerStart }: {
+/** A camera is an independent scene object with its own helper and undoable transform. */
+function SceneCameraObject({ id, camera, playerStart, tool, snap, setPlayerStart }: {
+  id: 'camera-a' | 'camera-b'
+  camera: THREE.PerspectiveCamera
   playerStart: PlayerStart
   tool: Tool
   snap: boolean
   setPlayerStart: ViewportProps['setPlayerStart']
 }) {
-  const selected = useEditor(s => s.selection?.type === 'spawn')
-  const camera = useMemo(() => new THREE.PerspectiveCamera(45, 1, .08, 8), [])
+  const selected = useEditor(s => s.selection?.type === 'camera' && s.selection.id === id)
   const helper = useMemo(() => new THREE.CameraHelper(camera), [camera])
-  const distance = useMemo(() => Math.max(new THREE.Vector3(...playerStart.position).distanceTo(new THREE.Vector3(...playerStart.target)), .25), [playerStart.position, playerStart.target])
-
+  const transforms = playerStart.cameras ?? {
+    cameraA: { position: playerStart.position, target: playerStart.target, fov: 45 },
+    cameraB: { position: [8, 6, 10] as [number,number,number], target: [0, 1, 0] as [number,number,number], fov: 45 },
+  }
+  const value = id === 'camera-a' ? transforms.cameraA : transforms.cameraB
   useEffect(() => {
-    camera.position.fromArray(playerStart.position)
+    camera.position.fromArray(value.position)
     camera.up.set(0, 1, 0)
-    camera.lookAt(new THREE.Vector3(...playerStart.target))
+    camera.lookAt(new THREE.Vector3(...value.target))
+    camera.fov = value.fov
     camera.updateProjectionMatrix()
     camera.updateMatrixWorld(true)
     helper.update()
-  }, [camera, helper, playerStart])
-
+  }, [camera, helper, value.position, value.target, value.fov])
   useEffect(() => () => {
     helper.geometry.dispose()
     for (const material of Array.isArray(helper.material) ? helper.material : [helper.material]) material.dispose()
   }, [helper])
-
   useFrame(() => { if (selected) helper.update() })
-
+  const commitTransform = () => {
+    camera.updateMatrixWorld(true)
+    const position = camera.position.clone()
+    const direction = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion)
+    const target = position.clone().addScaledVector(direction, Math.max(.25, position.distanceTo(new THREE.Vector3(...value.target))))
+    const key = id === 'camera-a' ? 'cameraA' : 'cameraB'
+    setPlayerStart(current => {
+      const currentCameras = current.cameras ?? transforms
+      return { ...current, cameras: { ...currentCameras, [key]: {
+        position: position.toArray().map(n => Number(n.toFixed(4))) as [number,number,number],
+        target: target.toArray().map(n => Number(n.toFixed(4))) as [number,number,number],
+        fov: camera.fov,
+      } } }
+    })
+  }
   return <>
     <primitive object={camera}/>
     <primitive object={helper} visible={selected}/>
-    {selected && tool !== 'select' && <TransformControls
-      object={camera}
-      mode={tool === 'scale' ? 'translate' : tool}
-      size={.9}
-      translationSnap={snap ? .25 : undefined}
-      rotationSnap={snap ? Math.PI / 12 : undefined}
+    {selected && tool !== 'select' && <TransformControls object={camera}
+      mode={tool === 'scale' ? 'translate' : tool} size={.9}
+      translationSnap={snap ? .25 : undefined} rotationSnap={snap ? Math.PI / 12 : undefined}
+      onMouseDown={() => useEditor.getState().beginEdit()}
       onObjectChange={() => { camera.updateMatrixWorld(true); helper.update() }}
-      onMouseUp={() => {
-        camera.updateMatrixWorld(true)
-        const position = camera.position.clone()
-        const direction = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion)
-        const target = position.clone().addScaledVector(direction, distance)
-        setPlayerStart(value => ({
-          ...value,
-          position: position.toArray().map(n => Number(n.toFixed(4))) as PlayerStart['position'],
-          target: target.toArray().map(n => Number(n.toFixed(4))) as PlayerStart['target'],
-        }))
-      }}
-    />}
+      onMouseUp={() => { commitTransform(); useEditor.getState().endEdit() }}/>}
   </>
 }
 
@@ -220,7 +224,7 @@ function DrawModeSetup({mode}:{mode:DrawMode}) {
   return null
 }
 /** Exposes camera actions to the toolbar and inspector, which live outside the canvas. */
-function CameraRig({ onReady, playerStart, camera }: { onReady: (api: ViewportApi) => void; playerStart: PlayerStart; camera: THREE.PerspectiveCamera }) {
+function CameraRig({ onReady, playerStart, camera, setPlayerStart }: { onReady: (api: ViewportApi) => void; playerStart: PlayerStart; camera: THREE.PerspectiveCamera; setPlayerStart: ViewportProps['setPlayerStart'] }) {
   const items = useEditor(s => s.items)
   const clipCamera = camera as THREE.PerspectiveCamera
   useFrame(() => {
@@ -235,10 +239,33 @@ function CameraRig({ onReady, playerStart, camera }: { onReady: (api: ViewportAp
       clipCamera.near = near; clipCamera.far = far; clipCamera.updateProjectionMatrix()
     }
   })
-  const controls = useThree(s => s.controls) as unknown as { target: THREE.Vector3; update: () => void } | null
+  const controls = useThree(s => s.controls) as unknown as { target: THREE.Vector3; update: () => void; addEventListener: (type: 'start'|'end', listener: () => void) => void; removeEventListener: (type: 'start'|'end', listener: () => void) => void } | null
   useEffect(() => {
     if (!controls) return
-    const move = (position: THREE.Vector3, target: THREE.Vector3) => { camera.position.copy(position); controls.target.copy(target); controls.update() }
+    const cameraKey = (playerStart.cameraRoles ?? {firstPerson:'camera-a',thirdPerson:'camera-b'}).thirdPerson === 'camera-a' ? 'cameraA' : 'cameraB'
+    const saveOrbitCamera = () => setPlayerStart(current => {
+      const defaults = current.cameras ?? {
+        cameraA:{position:current.position,target:current.target,fov:camera.fov},
+        cameraB:{position:[8,6,10] as [number,number,number],target:[0,1,0] as [number,number,number],fov:45},
+      }
+      return { ...current, cameras:{ ...defaults, [cameraKey]: {
+        ...defaults[cameraKey],
+        position:camera.position.toArray().map(n=>Number(n.toFixed(4))) as [number,number,number],
+        target:controls.target.toArray().map(n=>Number(n.toFixed(4))) as [number,number,number],
+      } } }
+    })
+    const onOrbitStart = () => useEditor.getState().beginEdit()
+    const onOrbitEnd = () => { saveOrbitCamera(); useEditor.getState().endEdit() }
+    controls.addEventListener('start', onOrbitStart)
+    controls.addEventListener('end', onOrbitEnd)
+    const move = (position: THREE.Vector3, target: THREE.Vector3) => {
+      useEditor.getState().beginEdit()
+      camera.position.copy(position)
+      controls.target.copy(target)
+      controls.update()
+      saveOrbitCamera()
+      useEditor.getState().endEdit()
+    }
     onReady({
       currentView: () => {
         const round = (v: THREE.Vector3) => v.toArray().map(n => Number(n.toFixed(2))) as PlayerStart['position']
@@ -271,7 +298,11 @@ function CameraRig({ onReady, playerStart, camera }: { onReady: (api: ViewportAp
         move(camera.position.clone().sub(target).normalize().multiplyScalar(fit).add(center), center)
       },
     })
-  }, [camera, controls, onReady, playerStart])
+    return () => {
+      controls.removeEventListener('start', onOrbitStart)
+      controls.removeEventListener('end', onOrbitEnd)
+    }
+  }, [camera, controls, onReady, playerStart, setPlayerStart])
   return null
 }
 
@@ -300,31 +331,30 @@ function SceneContents({tool,snap,drawMode,culling,showGrid,showAxes,playerStart
   const node = item && (selection?.type === 'object' && selection.nodeId ? item.object.getObjectByProperty('uuid', selection.nodeId) : item.object)
   const {beginEdit,endEdit} = useEditor.getState()
   const setThree = useThree(s => s.set)
-  const editorCamera = useThree(s => s.camera) as THREE.PerspectiveCamera
+  const activeThreeCamera = useThree(s => s.camera) as THREE.PerspectiveCamera
+  // R3F's state.camera changes when switching views. Capture the original Canvas
+  // camera once so Camera A never changes identity during subsequent renders.
+  const cameraARef = useRef<THREE.PerspectiveCamera | null>(null)
+  if (!cameraARef.current) cameraARef.current = activeThreeCamera
+  const cameraA = cameraARef.current
   const secondCamera = useMemo(() => {
     const camera = new THREE.PerspectiveCamera(45, 1, .08, 5000)
-    camera.position.copy(editorCamera.position)
-    camera.quaternion.copy(editorCamera.quaternion)
-    camera.up.copy(editorCamera.up)
+    camera.position.copy(cameraA.position)
+    camera.quaternion.copy(cameraA.quaternion)
+    camera.up.copy(cameraA.up)
     camera.name = 'Camera B'
     return camera
-  }, [editorCamera])
-  editorCamera.name = 'Camera A'
+  }, [cameraA])
+  cameraA.name = 'Camera A'
   const roles = playerStart.cameraRoles ?? { firstPerson:'camera-a' as const, thirdPerson:'camera-b' as const }
-  const firstPersonCamera = roles.firstPerson === 'camera-a' ? editorCamera : secondCamera
-  const thirdPersonCamera = roles.thirdPerson === 'camera-a' ? editorCamera : secondCamera
+  const firstPersonCamera = roles.firstPerson === 'camera-a' ? cameraA : secondCamera
+  const thirdPersonCamera = roles.thirdPerson === 'camera-a' ? cameraA : secondCamera
   const [playerCapsuleObject, setPlayerCapsuleObject] = useState<THREE.Group | null>(null)
   const capsuleProbe = playerStart.capsulePosition ?? playerStart.position
   const playerFeet: [number, number, number] = spawn?.feet ?? [capsuleProbe[0], capsuleProbe[1] - PLAYER.eyeHeight, capsuleProbe[2]]
-  useEffect(() => {
-    const look = new THREE.Vector3(...playerStart.target).sub(new THREE.Vector3(...playerStart.position))
-    const yaw = Math.atan2(-look.x, -look.z)
-    const pitch = Math.atan2(look.y, Math.hypot(look.x, look.z))
-    firstPersonCamera.position.set(0, PLAYER.eyeHeight, 0)
-    firstPersonCamera.rotation.order = 'YXZ'
-    firstPersonCamera.rotation.set(pitch, yaw, 0)
-    firstPersonCamera.updateProjectionMatrix()
-  }, [firstPersonCamera, playerStart])
+  useFrame(() => {
+    if (cameraMode === 'preview') firstPersonCamera.position.set(playerFeet[0], playerFeet[1] + PLAYER.eyeHeight, playerFeet[2])
+  })
   useEffect(() => {
     const active = cameraMode === 'preview' ? firstPersonCamera : thirdPersonCamera
     setThree({ camera: active })
@@ -339,23 +369,26 @@ function SceneContents({tool,snap,drawMode,culling,showGrid,showAxes,playerStart
     <Suspense fallback={null}>{lights.map(light => <LightObject key={light.id} light={light}/>)}</Suspense>
     {lights.map(light => <LightHandle key={light.id} light={light} tool={tool} snap={snap}/>)}
     <SpawnMarker playerStart={playerStart}/>
-    <PlayerCapsule feet={playerFeet} visible={showPlayer || selection?.type === 'spawn'} onObjectReady={setPlayerCapsuleObject}><primitive object={firstPersonCamera}/></PlayerCapsule>
+    <PlayerCapsule feet={playerFeet} visible={showPlayer || selection?.type === 'spawn'} onObjectReady={setPlayerCapsuleObject}/>
     {selection?.type === 'spawn' && playerCapsuleObject && tool !== 'select' && <TransformControls
       object={playerCapsuleObject} mode="translate" size={.9}
-      translationSnap={snap ? .25 : undefined} rotationSnap={snap ? Math.PI / 12 : undefined} scaleSnap={snap ? .1 : undefined}
+      translationSnap={snap ? .25 : undefined}
+      onMouseDown={() => useEditor.getState().beginEdit()}
       onMouseUp={() => {
         const feet = playerCapsuleObject.position
         setPlayerStart(value => ({ ...value, capsulePosition: [feet.x, feet.y + PLAYER.eyeHeight, feet.z] }))
+        useEditor.getState().endEdit()
       }}
     />}
-    <PlayerCameraGizmo playerStart={playerStart} tool={tool} snap={snap} setPlayerStart={setPlayerStart}/>
+    <SceneCameraObject id="camera-a" camera={cameraA} playerStart={playerStart} tool={tool} snap={snap} setPlayerStart={setPlayerStart}/>
+    <SceneCameraObject id="camera-b" camera={secondCamera} playerStart={playerStart} tool={tool} snap={snap} setPlayerStart={setPlayerStart}/>
     <mesh rotation={[-Math.PI/2,0,0]} position={[0,-.015,0]} receiveShadow><planeGeometry args={[500,500]}/><meshStandardMaterial color="#202023" roughness={.95}/></mesh>
     {items.map(i => <ImportedObject key={i.id} item={i} culling={culling}/>)}
     <Physics gravity={[0,-PLAYER.gravity,0]} debug={colliderEntries.length>0}>{colliderEntries.map((entry,index)=><ColliderBody key={`${entry.root.uuid}:${index}`} entry={entry}/>)}</Physics>
     {node && <SelectionBounds object={node}/>}
     {node && node.parent && tool !== 'select' && <TransformControls key={node.uuid} object={node} mode={tool} size={.85} translationSnap={snap?0.25:undefined} rotationSnap={snap?Math.PI/12:undefined} scaleSnap={snap?0.1:undefined} onMouseDown={beginEdit} onMouseUp={endEdit}/>}
     <OrbitControls makeDefault camera={thirdPersonCamera} enabled={cameraMode === 'editor'}/>
-    <CameraRig onReady={onReady} playerStart={playerStart} camera={thirdPersonCamera}/>
+    <CameraRig onReady={onReady} playerStart={playerStart} camera={thirdPersonCamera} setPlayerStart={setPlayerStart}/>
     <GizmoHelper alignment="bottom-right" margin={[52,56]}>
       <group scale={.7}><GizmoViewport axisColors={['#e0605a','#7fb35a','#5a8fe0']} labelColor="#111"/></group>
     </GizmoHelper>
