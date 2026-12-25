@@ -10,7 +10,7 @@ import { IconButton } from './ui/controls'
 import Menu, { type MenuEntry } from './ui/Menu'
 import Tooltips from './ui/Tooltips'
 import { usePanelWidth } from './ui/usePanelWidth'
-import { DEFAULT_CAMERA_ROLES, DEFAULT_CULLING, DEFAULT_PROJECT_NAME, buildTourHtml, exportTourZip, importEnvironmentFile, importModel, openProjectArchive, saveProjectArchive, type Culling, type DrawMode, type SceneData } from './projectIO'
+import { DEFAULT_CAMERA_ROLES, DEFAULT_CULLING, DEFAULT_PROJECT_NAME, buildTourHtml, exportTourZip, importEnvironmentFile, importModel, openProjectArchive, restoreProjectFileHandle, saveProjectArchive, type Culling, type DrawMode, type SceneData } from './projectIO'
 import { useEditor } from './store'
 import type { LightKind, SceneItem } from './types'
 
@@ -21,6 +21,7 @@ const message = (error: unknown) => error instanceof Error ? error.message : Str
 
 export default function App() {
   const modelInput = useRef<HTMLInputElement>(null), hdriInput = useRef<HTMLInputElement>(null), projectInput = useRef<HTMLInputElement>(null)
+  const projectFileHandle = useRef<FileSystemFileHandle | null>(null)
   const canUndo = useEditor(s => s.canUndo), canRedo = useEditor(s => s.canRedo)
   const itemCount = useEditor(s => s.items.length), lightCount = useEditor(s => s.lights.length)
   const selectionType = useEditor(s => s.selection?.type)
@@ -44,6 +45,9 @@ export default function App() {
   const spawn = usePlayerSpawn(playerStart)
   const viewport = useRef<ViewportApi | null>(null)
   const onViewportReady = useCallback((api: ViewportApi) => { viewport.current = api }, [])
+  useEffect(() => {
+    void restoreProjectFileHandle().then(handle => { projectFileHandle.current = handle })
+  }, [])
   const left = usePanelWidth('archtour:left', 240, 200, 420, 1)
   const right = usePanelWidth('archtour:right', 276, 248, 420, -1)
 
@@ -88,7 +92,11 @@ export default function App() {
     })
     if (projectInput.current) projectInput.current.value = ''
   }
-  const saveProject = () => task('Packaging project assets…', 'Project save failed', async () => { await saveProjectArchive(scene(), {drawMode,culling}); return 'Project archive saved' })
+  const saveProject = (saveAs = false) => task(saveAs ? 'Preparing Save As…' : 'Saving project…', 'Project save failed', async () => {
+    const result = await saveProjectArchive(scene(), {drawMode,culling}, {handle:projectFileHandle.current,saveAs})
+    projectFileHandle.current = result.handle
+    return `Saved ${result.fileName}`
+  })
   const exportTour = () => task('Building standalone tour…', 'Tour export failed', async () => { await exportTourZip(scene()); return 'Standalone tour ZIP exported' })
   const previewTour = () => task('Building preview…', 'Preview failed', async () => { setPreviewHtml(await buildTourHtml(scene())); return 'Preview ready' })
 
@@ -121,7 +129,7 @@ export default function App() {
     const key = event.key.toLowerCase()
     const mod = event.ctrlKey || event.metaKey
     // Keep the browser's own save/open dialogs from appearing, even inside a field.
-    if (mod && (key === 's' || key === 'o')) { event.preventDefault(); if (!busy) key === 's' ? void saveProject() : openProjectDialog(); return }
+    if (mod && (key === 's' || key === 'o')) { event.preventDefault(); if (!busy) key === 's' ? void saveProject(event.shiftKey) : openProjectDialog(); return }
     if (typing) return
     const { undo, redo, select } = useEditor.getState()
     if (mod) {
@@ -159,6 +167,7 @@ export default function App() {
   const fileEntries: MenuEntry[] = [
     { label:'Open project', icon:<FolderOpen size={13}/>, shortcut:'Ctrl O', onSelect:openProjectDialog },
     { label:'Save project', icon:<Save size={13}/>, shortcut:'Ctrl S', disabled:busy, onSelect:() => void saveProject() },
+    { label:'Save project as…', icon:<Save size={13}/>, shortcut:'Ctrl Shift S', disabled:busy, onSelect:() => void saveProject(true) },
     'separator',
     { label:'Import model', icon:<FileUp size={13}/>, shortcut:'Ctrl I', onSelect:openModels },
     { label:'Export tour', icon:<Download size={13}/>, disabled:busy, onSelect:() => void exportTour() },
