@@ -207,7 +207,7 @@ function SceneInspector({ drawMode, setDrawMode, culling, setCulling, onImportEn
 }
 
 export default function Inspector(props: InspectorProps) {
-  const selection = useEditor(s => s.selection), items = useEditor(s => s.items), lights = useEditor(s => s.lights)
+  const selection = useEditor(s => s.selection), items = useEditor(s => s.items), lights = useEditor(s => s.lights), multiSelection = useEditor(s => s.multiSelection)
   useEditor(s => s.revision)
   let body = <SceneInspector {...props}/>
   if (selection?.type === 'spawn') body = <SpawnInspector {...props}/>
@@ -223,5 +223,6 @@ export default function Inspector(props: InspectorProps) {
     const node = item && (selection.nodeId ? item.object.getObjectByProperty('uuid', selection.nodeId) : item.object)
     if (item && node) body = <ObjectInspector key={node.uuid} item={item} node={node}/>
   }
+  if (multiSelection.length > 1) body = <><Header icon={<Component size={14}/>} title={`${multiSelection.length} objects selected`} kind="Multi-selection"/><Section title="Transform"><p className="hint">Use the viewport gizmo to move, rotate, or scale the selection together. Hold Ctrl or Shift while selecting more objects in the hierarchy.</p></Section></>
   return <aside className="panel right" aria-label="Inspector"><EditScope>{body}</EditScope></aside>
 }
