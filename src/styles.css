@@ -193,3 +193,7 @@ input[type=range]::-moz-range-thumb { width: 10px; height: 10px; border: 0; bord
 }
 .hierarchy-context-menu button.danger { color: #f18b83; }
 .hierarchy-context-menu button.danger > span { color: inherit; }
+
+.tree-row.drag-over { background: color-mix(in srgb, var(--accent) 18%, transparent); box-shadow: inset 0 0 0 1px var(--accent); }
+.tree-row[draggable=true] { cursor: grab; }
+.tree-row[draggable=true]:active { cursor: grabbing; }
