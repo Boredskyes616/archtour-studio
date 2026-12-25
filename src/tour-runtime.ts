@@ -8,14 +8,14 @@ import { applyHiddenNodes } from './visibility'
 import RAPIER from '@dimforge/rapier3d-compat'
 import { applyCulling } from './culling'
 import { createNormalizedDepthMaterial, updateNormalizedDepthMaterial } from './depth'
-import { buildWorld, createPlayer, resolveSpawn, type ColliderEntry } from './physics'
+import { buildWorld, collectColliderEntries, createPlayer, resolveSpawn, type ColliderEntry } from './physics'
 import { PLAYER } from './player'
 import type { Culling, DrawMode } from './projectIO'
 import type { ColliderKind } from './types'
 
 type TourData = {
   title:string
-  playerStart?:{position:[number,number,number];target:[number,number,number]}
+  playerStart?:{position:[number,number,number];target:[number,number,number];capsulePosition?:[number,number,number]}
   drawMode?:DrawMode
   culling?:Culling
   models:Array<{name:string;visible:boolean;collider?:ColliderKind;data:string}>
@@ -90,19 +90,24 @@ function showHotspot(hotspot:NonNullable<TourData['hotspots']>[number]){
 // Otherwise the tour keeps the free orbit camera, so nobody falls through an empty scene.
 let player:ReturnType<typeof createPlayer>|null=null
 let yaw=0,pitch=0,accumulator=0,jumpQueued=false
+const cameraOffset=new THREE.Vector3()
 const previousFeet=new THREE.Vector3(),currentFeet=new THREE.Vector3()
 async function startWalking(colliders:ColliderEntry[]){
   canvas!.dataset.mode='free'
   if(!colliders.length)return false
   await RAPIER.init()
-  const startPosition=data.playerStart?.position??[8,6,10],target=data.playerStart?.target??[0,1,0]
+  const startPosition=data.playerStart?.capsulePosition??data.playerStart?.position??[8,6,10]
+  const cameraStart=data.playerStart?.position??[8,6,10],target=data.playerStart?.target??[0,1,0]
   const {world,count}=buildWorld(colliders)
   const spawn=resolveSpawn(world,count,startPosition)
   canvas!.dataset.spawn=spawn.status
   if(!spawn.feet){world.free();return false}
   player=createPlayer(world,spawn.feet)
   currentFeet.fromArray(spawn.feet);previousFeet.copy(currentFeet)
-  const look=new THREE.Vector3(...target).sub(new THREE.Vector3(spawn.feet[0],spawn.feet[1]+PLAYER.eyeHeight,spawn.feet[2]))
+  const eyePosition=new THREE.Vector3(spawn.feet[0],spawn.feet[1]+PLAYER.eyeHeight,spawn.feet[2])
+  camera.position.fromArray(cameraStart)
+  cameraOffset.copy(camera.position).sub(eyePosition)
+  const look=new THREE.Vector3(...target).sub(camera.position)
   if(look.lengthSq()>1e-6){yaw=Math.atan2(-look.x,-look.z);pitch=Math.atan2(look.y,Math.hypot(look.x,look.z))}
   controls.enabled=false
   camera.rotation.order='YXZ';camera.fov=PLAYER.fieldOfView;camera.updateProjectionMatrix()
@@ -134,7 +139,7 @@ function walk(delta:number){
     if(currentFeet.y<previousFeet.y&&currentFeet.y<-500){player.respawn();currentFeet.fromArray(player.feet());previousFeet.copy(currentFeet)}
     accumulator-=PLAYER.fixedStep
   }
-  camera.position.lerpVectors(previousFeet,currentFeet,accumulator/PLAYER.fixedStep);camera.position.y+=PLAYER.eyeHeight
+  camera.position.lerpVectors(previousFeet,currentFeet,accumulator/PLAYER.fixedStep).add(cameraOffset);
   camera.rotation.set(pitch,yaw,0)
   canvas!.dataset.player=[...currentFeet.toArray().map(n=>n.toFixed(3)),player.grounded?1:0].join(',')
 }
