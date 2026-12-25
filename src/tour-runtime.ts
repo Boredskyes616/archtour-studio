@@ -101,6 +101,7 @@ async function start(){
 }
 const resize=()=>{const width=canvas.clientWidth||window.innerWidth,height=canvas.clientHeight||window.innerHeight;const scale=Math.max(width/BASE_VIEWPORT.width,height/BASE_VIEWPORT.height);const expandedWidth=width/scale,expandedHeight=height/scale;camera.aspect=expandedWidth/expandedHeight;camera.updateProjectionMatrix();renderer.setSize(width,height,false)}
 window.addEventListener('resize',resize)
+resize()
 const mobilePad=document.createElement('div');mobilePad.id='tour-mobile-pad';mobilePad.innerHTML='<button data-dir="up" aria-label="Move forward">▲</button><div><button data-dir="left" aria-label="Move left">◀</button><button data-dir="down" aria-label="Move backward">▼</button><button data-dir="right" aria-label="Move right">▶</button></div>';document.body.append(mobilePad)
 const pressed=new Set<string>()
 mobilePad.querySelectorAll<HTMLButtonElement>('button').forEach(button=>{const down=(event:Event)=>{event.preventDefault();pressed.add(button.dataset.dir||'')};const up=()=>pressed.delete(button.dataset.dir||'');button.addEventListener('pointerdown',down);button.addEventListener('pointerup',up);button.addEventListener('pointercancel',up);button.addEventListener('pointerleave',up)})
