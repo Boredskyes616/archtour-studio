@@ -10,7 +10,7 @@ import { IconButton } from './ui/controls'
 import Menu, { type MenuEntry } from './ui/Menu'
 import Tooltips from './ui/Tooltips'
 import { usePanelWidth } from './ui/usePanelWidth'
-import { DEFAULT_CULLING, DEFAULT_PLAYER_START, DEFAULT_PROJECT_NAME, buildTourHtml, exportTourZip, importEnvironmentFile, importModel, openProjectArchive, saveProjectArchive, type Culling, type DrawMode, type PlayerStart, type SceneData } from './projectIO'
+import { DEFAULT_CAMERA_ROLES, DEFAULT_CULLING, DEFAULT_PROJECT_NAME, buildTourHtml, exportTourZip, importEnvironmentFile, importModel, openProjectArchive, saveProjectArchive, type Culling, type DrawMode, type SceneData } from './projectIO'
 import { useEditor } from './store'
 import type { LightKind, SceneItem } from './types'
 
@@ -33,7 +33,8 @@ export default function App() {
   const [cameraMode,setCameraMode] = useState<ViewportCameraMode>('editor')
   const [status,setStatus] = useState('Ready')
   const [busy,setBusy] = useState(false)
-  const [playerStart,setPlayerStart] = useState<PlayerStart>(DEFAULT_PLAYER_START)
+  const playerStart = useEditor(s => s.playerStart)
+  const setPlayerStart = useEditor(s => s.setPlayerStart)
   const [drawMode,setDrawMode] = useState<DrawMode>('shaded')
   const [culling,setCulling] = useState<Culling>(DEFAULT_CULLING)
   const [renderer,setRenderer] = useState<THREE.WebGLRenderer | null>(null)
@@ -47,7 +48,7 @@ export default function App() {
   const right = usePanelWidth('archtour:right', 276, 248, 420, -1)
 
   const scene = (): SceneData => {
-    const { items, lights, environment, hotspots } = useEditor.getState()
+    const { items, lights, environment, hotspots, playerStart } = useEditor.getState()
     return { name:projectName, items, lights, environment, hotspots, playerStart, drawMode, culling }
   }
   async function task(pending: string, failure: string, run: () => Promise<string>) {
@@ -81,8 +82,8 @@ export default function App() {
     if (!file) return
     await task('Opening project…', 'Project could not be opened', async () => {
       const project = await openProjectArchive(file, requireRenderer())
-      useEditor.getState().replaceProject(project.items, project.lights, project.environment, project.hotspots)
-      setProjectName(project.name); setPlayerStart(project.playerStart); setDrawMode(project.drawMode); setCulling(project.culling)
+      useEditor.getState().replaceProject(project.items, project.lights, project.environment, project.hotspots, project.playerStart)
+      setProjectName(project.name); setDrawMode(project.drawMode); setCulling(project.culling)
       return `Opened ${file.name}`
     })
     if (projectInput.current) projectInput.current.value = ''
@@ -217,7 +218,7 @@ export default function App() {
       </section>
       <Inspector spawn={spawn} playerStart={playerStart} setPlayerStart={setPlayerStart} drawMode={drawMode} setDrawMode={setDrawMode} culling={culling} setCulling={setCulling}
         onImportEnvironment={() => hdriInput.current?.click()}
-        onUseViewAsStart={() => { const current = viewport.current?.currentView(); if (current) { setPlayerStart(v => ({...v,position:current.position,target:current.target})); setStatus('Camera start set from view') } }}
+        onUseViewAsStart={() => { const current = viewport.current?.currentView(); if (current) { setPlayerStart(v => { const roles=v.cameraRoles ?? DEFAULT_CAMERA_ROLES; const cameras=v.cameras ?? {cameraA:{position:v.position,target:v.target,fov:45},cameraB:{position:[8,6,10] as [number,number,number],target:[0,1,0] as [number,number,number],fov:45}}; const key=roles.thirdPerson==='camera-a'?'cameraA':'cameraB'; return {...v,position:current.position,target:current.target,cameras:{...cameras,[key]:{...cameras[key],position:current.position,target:current.target}}} }); setStatus('Orbit camera updated from view') } }}
         onLookThroughStart={() => view('spawn')}
         onCreateHotspot={createHotspot}/>
       <div className="resizer" style={{ left:left.width }} aria-label="Resize objects panel" {...left.handle}/>
