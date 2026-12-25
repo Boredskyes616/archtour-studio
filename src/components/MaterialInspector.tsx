@@ -45,6 +45,6 @@ export default function MaterialInspector({object}:{object:THREE.Object3D}) {
     <Toggle label="Transparent blending" checked={active.transparent} onChange={transparent=>mutate({transparent})}/>
     <Toggle label="Wireframe" checked={Boolean((active as THREE.Material & {wireframe?:boolean}).wireframe)} onChange={wireframe=>mutate({wireframe})}/>
     <button type="button" className="btn block" onClick={makeUnique}>Make unique</button>
-    <p className="hint">Edits apply to every mesh sharing this material. Material edits are not part of undo.</p>
+    <p className="hint">Edits apply to every mesh sharing this material. Material edits are included in global undo and redo.</p>
   </Section>
 }
