@@ -42,7 +42,7 @@ function Vector({ label, values, step, precision, onChange }: { label: string; v
 function ObjectInspector({ item, node, onCreateHotspot }: { item: SceneItem; node: THREE.Object3D; onCreateHotspot: InspectorProps['onCreateHotspot'] }) {
   const isRoot = node === item.object
   const hotspots = useEditor(s => s.hotspots).filter(h => h.objectId === item.id)
-  const { setNodeTransform, toggleVisibility, toggleNodeVisibility, setCollider, updateHotspot, removeHotspot, beginEdit, endEdit } = useEditor.getState()
+  const { setNodeTransform, toggleVisibility, toggleNodeVisibility, setCollider, setNodeCollider, updateHotspot, removeHotspot, beginEdit, endEdit } = useEditor.getState()
   const r = node.rotation, deg = 180 / Math.PI
   return <>
     <Header icon={node.children.length ? <Component size={14}/> : <Box size={14}/>} title={isRoot ? item.name : nodeName(node)} kind={isRoot ? 'Model' : node.type}/>
@@ -55,12 +55,14 @@ function ObjectInspector({ item, node, onCreateHotspot }: { item: SceneItem; nod
       <Toggle label="Visible" checked={isRoot ? item.visible : node.visible} onChange={() => isRoot ? toggleVisibility(item.id) : toggleNodeVisibility(node)}/>
     </Section>
     <MaterialInspector key={node.uuid} object={node}/>
-    {isRoot ? <>
-      <Section title="Collider" meta={item.collider?.enabled ? 'On' : 'Off'} defaultOpen={!!item.collider?.enabled}>
-        <Toggle label="Enable collider" checked={!!item.collider?.enabled} onChange={enabled => setCollider(item.id, item.collider?.kind ?? 'box', enabled)}/>
-        {item.collider?.enabled && <Row label="Shape"><Select label="Collider shape" value={item.collider.kind} options={COLLIDERS} onChange={kind => setCollider(item.id, kind, true)}/></Row>}
-        <p className="hint">Enable colliders on walkable models for visitor physics. Nothing is generated automatically.</p>
-      </Section>
+    {<>
+      {(() => { const setting = (node.userData.archtourCollider as {enabled?:boolean;kind?:ColliderKind}|undefined) ?? (isRoot ? item.collider : undefined); const enabled = !!setting?.enabled; const kind = setting?.kind ?? 'trimesh'; return <Section title="Collider" meta={enabled ? 'On' : 'Off'} defaultOpen={enabled}>
+        <Toggle label="Enable collider on this object" checked={enabled} onChange={value => setNodeCollider(item.id,node,kind,value)}/>
+        {enabled && <Row label="Shape"><Select label="Collider shape" value={kind} options={COLLIDERS} onChange={value => setNodeCollider(item.id,node,value,true)}/></Row>}
+        <p className="hint">Collider applies only to this hierarchy object and its descendants. Select a mesh in the hierarchy to configure it individually. Triangle mesh is recommended for architectural surfaces.</p>
+      </Section> })()}
+      {isRoot && <>
+
       <Section key={hotspots.length ? "some" : "none"} title="Hotspots" meta={hotspots.length} defaultOpen={hotspots.length > 0}
         action={<IconButton label="Add hotspot at object center" onClick={() => onCreateHotspot(item, node)}><Plus size={14}/></IconButton>}>
         {!hotspots.length && <p className="hint">Visitor-facing info or link markers.</p>}
@@ -74,7 +76,8 @@ function ObjectInspector({ item, node, onCreateHotspot }: { item: SceneItem; nod
           {h.action === 'url' && <input className="input" aria-label="Destination URL" type="url" placeholder="https://" value={h.url ?? ''} onChange={e => updateHotspot(h.id, { url: e.target.value })}/>}
         </div>)}
       </Section>
-    </> : <p className="hint pad">Colliders and hotspots are set on the whole model. <button type="button" className="link" onClick={() => useEditor.getState().select({ type: 'object', itemId: item.id, nodeId: null })}>Select {item.name}</button></p>}
+      </>}
+    </>}
   </>
 }
 
@@ -104,13 +107,18 @@ function LightInspector({ light }: { light: LightRecord }) {
 function SpawnInspector({ spawn, playerStart, setPlayerStart, onUseViewAsStart, onLookThroughStart }: InspectorProps) {
   return <>
     <Header icon={<UserRound size={14}/>} title="Player start" kind="Spawn"/>
+    <Section title="Player capsule">
+      <Vector label="Feet position" values={playerStart.capsulePosition ?? playerStart.position}
+        onChange={(axis,value)=>setPlayerStart(v=>({...v,capsulePosition:(v.capsulePosition??v.position).map((n,i)=>i===axis?value:n) as PlayerStart['position']}))}/>
+      <p className="hint">This controls the physics capsule spawn independently of the camera.</p>
+    </Section>
     <Section title="Camera">
       {(['position','target'] as const).map(key => <Vector key={key} label={key === 'position' ? 'Position' : 'Look at'} values={playerStart[key]}
         onChange={(axis, value) => setPlayerStart(v => ({ ...v, [key]: v[key].map((n, i) => i === axis ? value : n) as PlayerStart['position'] }))}/>)}
       <button type="button" className="btn block" onClick={onUseViewAsStart}><Camera size={13}/>Use current view</button>
       <button type="button" className="btn block" onClick={onLookThroughStart}><Eye size={13}/>Look through</button>
       <button type="button" className="btn block ghost" onClick={() => setPlayerStart(() => DEFAULT_PLAYER_START)}>Reset</button>
-      <p className="hint">Position is the point above where the visitor stands. {spawn && SPAWN_MESSAGES[spawn.status]}</p>
+      <p className="hint">Camera position and look direction are independent from the capsule spawn. {spawn && SPAWN_MESSAGES[spawn.status]}</p>
     </Section>
   </>
 }
@@ -135,7 +143,7 @@ function SceneInspector({ drawMode, setDrawMode, culling, setCulling, onImportEn
       <Toggle label="Frustum culling" checked={culling.frustum} onChange={frustum => setCulling(v => ({ ...v, frustum }))}/>
       <Toggle label="Depth test" checked={culling.depthTest} onChange={depthTest => setCulling(v => ({ ...v, depthTest }))}/>
       <Toggle label="Depth write" checked={culling.depthWrite} onChange={depthWrite => setCulling(v => ({ ...v, depthWrite }))}/>
-      <p className="hint">Applies to all imported models.</p>
+      <p className="hint">Double-sided rendering and disabled frustum culling are the safe defaults for architectural imports. Depth test and depth write should normally stay enabled.</p>
     </Section>
   </>
 }
