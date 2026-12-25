@@ -174,7 +174,7 @@ export default function App() {
       if (!renderer) throw new Error('3D renderer is still initializing. Please retry in a moment.')
       const {loader,dispose} = createGLTFLoader(renderer)
       let loaded
-      try { loaded = await Promise.all(project.objects.map(async (record: any) => {
+      try { await MeshoptDecoder.ready; loaded = await Promise.all(project.objects.map(async (record: any) => {
         if (!record.assetPath || !archive[record.assetPath]) throw new Error(`Missing model asset for ${record.name}`)
         const bytes = archive[record.assetPath]
         const modelBuffer = bytes.slice().buffer as ArrayBuffer
@@ -218,7 +218,7 @@ export default function App() {
       <div className="top-center"><span className="project-indicator"/> UNTITLED PROJECT <span className="top-divider"/> <span className="save-state">{status}</span></div>
       <div className="top-actions">
         <div className="history-actions"><button className="tool-button" title="Undo (Ctrl+Z)" disabled={!canUndo} onClick={undo}><Undo2 size={15}/></button><button className="tool-button" title="Redo (Ctrl+Shift+Z)" disabled={!canRedo} onClick={redo}><Redo2 size={15}/></button></div>
-        <button className="button subtle" onClick={()=>projectInput.current?.click()}><FolderOpen size={14}/> Open</button><button className="button subtle" onClick={saveProject}><Save size={14}/> Save</button>
+        <button className="button subtle" onClick={()=>projectInput.current?.click()}><FolderOpen size={14}/> Open project</button><button className="button subtle" onClick={saveProject}><Save size={14}/> Save</button>
         <button className="button primary" onClick={()=>void exportTour()}>Export <ArrowUpRight size={14}/></button>
       </div>
     </header>
