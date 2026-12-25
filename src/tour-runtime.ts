@@ -125,9 +125,9 @@ function addModelCollider(root:THREE.Object3D,settings?:ColliderSettings){
   const half=geometry.max.clone().sub(geometry.min).multiplyScalar(.5)
   let desc:RAPIER.ColliderDesc|null=null
   if(settings.kind==='trimesh'&&geometry.indices.length>=3)desc=RAPIER.ColliderDesc.trimesh(geometry.vertices,geometry.indices)
-  else if(settings.kind==='convexHull')desc=RAPIER.ColliderDesc.convexHull(geometry.vertices)
-  else if(settings.kind==='sphere')desc=RAPIER.ColliderDesc.ball(Math.max(half.x,half.y,half.z))
-  else if(settings.kind==='capsule')desc=RAPIER.ColliderDesc.capsule(Math.max(0,half.y-Math.min(half.x,half.z)),Math.min(half.x,half.z))
+  else if(settings.kind==='convexHull')desc=RAPIER.ColliderDesc.convexHull(geometry.vertices)??RAPIER.ColliderDesc.cuboid(Math.max(half.x,.001),Math.max(half.y,.001),Math.max(half.z,.001))
+  else if(settings.kind==='sphere')desc=RAPIER.ColliderDesc.ball(Math.max(half.x,half.y,half.z,.001))
+  else if(settings.kind==='capsule'){const radius=Math.max(Math.min(half.x,half.z),.001);desc=RAPIER.ColliderDesc.capsule(Math.max(0,half.y-radius),radius)}
   else desc=RAPIER.ColliderDesc.cuboid(Math.max(half.x,.001),Math.max(half.y,.001),Math.max(half.z,.001))
   if(desc){desc.setTranslation(center.x,center.y,center.z);desc.setFriction(.8);physicsWorld?.createCollider(desc)}
 }
