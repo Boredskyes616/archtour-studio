@@ -12,14 +12,15 @@ import Tooltips from './ui/Tooltips'
 import { usePanelWidth } from './ui/usePanelWidth'
 import { DEFAULT_CAMERA_ROLES, DEFAULT_PROJECT_NAME, buildTourHtml, exportTourZip, importEnvironmentFile, importModel, clearProjectFileHandle, openProjectArchive, pickProjectFile, persistProjectFileHandle, restoreProjectFileHandle, saveProjectArchive, type ProjectFileHandle, type SceneData } from './projectIO'
 import { useEditor } from './store'
-import type { LightKind, SceneItem } from './types'
+import type { LightKind } from './types'
+import { DialogsProvider } from './ui/DialogsProvider'
 
 const uid = () => crypto.randomUUID()
 const VIEWS: Array<[CameraView, string, string]> = [['frame','Frame selection','F'],['perspective','Reset view','1'],['top','Top','2'],['front','Front','3'],['right','Right','4'],['spawn','Player start view','']]
 const TOOLS: Array<[Tool, string, string, typeof Move3d]> = [['select','Select','V',MousePointer2],['translate','Move','W',Move3d],['rotate','Rotate','E',Rotate3d],['scale','Scale','R',Scaling]]
 const message = (error: unknown) => error instanceof Error ? error.message : String(error)
 
-export default function App() {
+function AppContent() {
   const modelInput = useRef<HTMLInputElement>(null), hdriInput = useRef<HTMLInputElement>(null), projectInput = useRef<HTMLInputElement>(null)
   const projectFileHandle = useRef<ProjectFileHandle | null>(null)
   const canUndo = useEditor(s => s.canUndo), canRedo = useEditor(s => s.canRedo)
@@ -102,11 +103,11 @@ export default function App() {
   const exportTour = () => task('Building standalone tour…', 'Tour export failed', async () => { await exportTourZip(scene()); return 'Standalone tour ZIP exported' })
   const previewTour = () => task('Building preview…', 'Preview failed', async () => { setPreviewHtml(await buildTourHtml(scene())); return 'Preview ready' })
 
-  function createHotspot(item: SceneItem) {
-    item.object.updateWorldMatrix(true,false)
-    const center = new THREE.Box3().setFromObject(item.object).getCenter(new THREE.Vector3())
-    useEditor.getState().addHotspot({id:uid(),objectId:item.id,title:'Information point',description:'Add information about this space or feature.',action:'info',position:[center.x,center.y,center.z]})
-    setStatus('Interaction hotspot added')
+  function createHotspot() {
+    const current = viewport.current?.currentView()
+    const position = current?.target ?? [0,0,0]
+    useEditor.getState().addHotspot({id:uid(),title:'Information point',description:'Add information about this space or feature.',action:'info',position:[...position] as [number,number,number]})
+    setStatus('Global hotspot added at the current view target')
   }
   function createLight(kind: LightKind, label: string) {
     useEditor.getState().addLight({ id:uid(), name:`${label} Light`, kind, color:'#fff1dc', intensity:kind==='ambient'?.5:2, position:[2,4,2], castShadow:!['ambient','hemisphere','rectArea'].includes(kind), width:4, height:3 })
@@ -178,6 +179,7 @@ export default function App() {
 
   const addEntries: MenuEntry[] = [
     { label:'Import model', icon:<Box size={13}/>, shortcut:'Ctrl I', onSelect:openModels },
+    { label:'Add global hotspot', icon:<MapPin size={13}/>, onSelect:createHotspot },
     { label:'Environment map', icon:<Sun size={13}/>, onSelect:() => hdriInput.current?.click() },
     'separator',
     { heading:'Lights' },
@@ -269,4 +271,9 @@ export default function App() {
     {showShortcuts && <ShortcutsDialog onClose={() => setShowShortcuts(false)}/>}
     <Tooltips/>
   </main>
+}
+
+
+export default function App() {
+  return <DialogsProvider><AppContent/></DialogsProvider>
 }
