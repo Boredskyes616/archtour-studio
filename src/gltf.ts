@@ -7,6 +7,58 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 const DRACO_PATH = 'https://www.gstatic.com/draco/versioned/decoders/1.5.7/'
 const KTX2_PATH = 'https://cdn.jsdelivr.net/npm/three@0.182.0/examples/jsm/libs/basis/'
 
+/**
+ * GLTF BLEND means "may contain per-pixel alpha", not necessarily "is translucent".
+ * Some architectural exporters mark solid walls/ceilings as BLEND despite having no
+ * alpha-bearing texture, vertex colour, or material factor. Three.js then sorts them
+ * as transparent and (by default) skips depth writes, which can cause surfaces to
+ * disappear or render in the wrong order as the camera moves.
+ *
+ * Only promote a material when every mesh using it proves that it has no alpha source.
+ * Real glass, alpha textures, vertex alpha, transmission and partially opaque materials
+ * are deliberately left untouched.
+ */
+export function normalizeOpaqueBlendMaterials(root: THREE.Object3D) {
+  const uses = new Map<THREE.Material, boolean>()
+
+  root.traverse(object => {
+    const mesh = object as THREE.Mesh
+    if (!mesh.isMesh || !mesh.material) return
+    const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material]
+    const hasVertexAlpha = Boolean(mesh.geometry.getAttribute('color')?.itemSize >= 4)
+
+    for (const material of materials) {
+      const standard = material as THREE.MeshStandardMaterial & {
+        transmission?: number
+        alphaHash?: boolean
+      }
+      const color = (material as THREE.MeshBasicMaterial).color
+      const safeForThisUse =
+        material.transparent &&
+        material.opacity >= 1 &&
+        material.alphaTest <= 0 &&
+        !material.alphaMap &&
+        !material.map &&
+        !hasVertexAlpha &&
+        (!color || color.getAlpha() >= 1) &&
+        !(standard.transmission && standard.transmission > 0) &&
+        !standard.alphaHash
+
+      uses.set(material, (uses.get(material) ?? true) && safeForThisUse)
+    }
+  })
+
+  let normalized = 0
+  for (const [material, safe] of uses) {
+    if (!safe || !material.transparent) continue
+    material.transparent = false
+    material.depthWrite = true
+    material.needsUpdate = true
+    normalized++
+  }
+  return normalized
+}
+
 export function createGLTFLoader(renderer: THREE.WebGLRenderer) {
   const loader = new GLTFLoader()
   loader.setMeshoptDecoder(MeshoptDecoder)

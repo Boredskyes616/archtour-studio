@@ -7,6 +7,7 @@ import { RectAreaLightUniformsLib } from 'three/addons/lights/RectAreaLightUnifo
 import { applyHiddenNodes } from './visibility'
 import RAPIER from '@dimforge/rapier3d-compat'
 import { applyCulling } from './culling'
+import { normalizeOpaqueBlendMaterials } from './gltf'
 import { createNormalizedDepthMaterial, updateNormalizedDepthMaterial } from './depth'
 import { buildWorld, collectColliderEntries, createPlayer, resolveSpawn, type ColliderEntry } from './physics'
 import { PLAYER } from './player'
@@ -171,6 +172,7 @@ async function start(){
       scene.add(gltf.scene)
       // The GLB carries each hierarchy node's archtourCollider in glTF extras.
       const root=gltf.scene.children.length===1?gltf.scene.children[0]:gltf.scene
+      normalizeOpaqueBlendMaterials(root)
       if(data.culling)applyCulling(root,data.culling)
       colliders.push(...collectColliderEntries([{
         id:crypto.randomUUID(),name:model.name,object:root,visible:model.visible,
