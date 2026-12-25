@@ -56,7 +56,7 @@ function ObjectInspector({ item, node, onCreateHotspot }: { item: SceneItem; nod
       <Section title="Collider" meta={item.collider?.enabled ? 'On' : 'Off'} defaultOpen={!!item.collider?.enabled}>
         <Toggle label="Enable collider" checked={!!item.collider?.enabled} onChange={enabled => setCollider(item.id, item.collider?.kind ?? 'box', enabled)}/>
         {item.collider?.enabled && <Row label="Shape"><Select label="Collider shape" value={item.collider.kind} options={COLLIDERS} onChange={kind => setCollider(item.id, kind, true)}/></Row>}
-        <p className="hint">Colliders are never generated automatically.</p>
+        <p className="hint">Enable colliders on walkable models for visitor physics. Nothing is generated automatically.</p>
       </Section>
       <Section key={hotspots.length ? "some" : "none"} title="Hotspots" meta={hotspots.length} defaultOpen={hotspots.length > 0}
         action={<IconButton label="Add hotspot at object center" onClick={() => onCreateHotspot(item, node)}><Plus size={14}/></IconButton>}>
