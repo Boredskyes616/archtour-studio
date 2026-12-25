@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import RAPIER from '@dimforge/rapier3d-compat'
 import * as THREE from 'three'
 import { buildWorld, collectColliderEntries, resolveSpawn, type SpawnStatus } from './physics'
-import { PLAYER, normalizePlayerDimensions, playerEyeHeight } from './player'
+import { normalizePlayerDimensions, playerEyeHeight } from './player'
 import type { PlayerStart } from './projectIO'
 import { useEditor } from './store'
 
