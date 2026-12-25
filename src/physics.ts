@@ -110,7 +110,7 @@ export function buildWorld(entries: ColliderEntry[]) {
 export type SpawnStatus = 'walk' | 'no-colliders' | 'no-floor' | 'blocked'
 export const SPAWN_MESSAGES: Record<SpawnStatus, string> = {
   walk: 'Visitors walk from here with gravity and collision.',
-  'no-colliders': 'No collider is enabled, so the tour uses the free camera. Enable one on the floor to walk.',
+  'no-colliders': 'No collider is enabled, so the tour uses the free camera. Enable a collider on a floor mesh to walk.',
   'no-floor': 'No collider floor below this point, so the tour uses the free camera.',
   blocked: 'This point is inside a collider, so the tour uses the free camera. Use Triangle mesh for interiors.',
 }
