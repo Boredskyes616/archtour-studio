@@ -53,7 +53,7 @@ export default function HierarchyPanel({addEntries,onImport,showPlayer,onToggleP
   const getTargetNode=(target:ObjectTarget)=>{const item=items.find(entry=>entry.id===target.itemId);return item?(target.nodeId?item.object.getObjectByProperty('uuid',target.nodeId):item.object):null}
   const contextNode=context?getTargetNode(context):null
   const selectedTarget=context?.priorSelection??null
-  const canParent=context?.nodeId!==null&&!!context&&!!selectedTarget&&selectedTarget.itemId===context.itemId&&selectedTarget.nodeId!==context.nodeId&&!!getTargetNode(selectedTarget)
+  const canParent=context?.nodeId!==null&&!!context&&!!selectedTarget&&selectedTarget.itemId===context.itemId&&!!selectedTarget.nodeId&&selectedTarget.nodeId!==context.nodeId&&!!getTargetNode(selectedTarget)
   const closeContext=()=>setContext(null)
 
   useEffect(()=>{if(!context)return;const close=(event:Event)=>{if(!(event.target as HTMLElement).closest('.hierarchy-context-menu'))closeContext()};const key=(event:KeyboardEvent)=>{if(event.key==='Escape')closeContext()};window.addEventListener('pointerdown',close);window.addEventListener('keydown',key);return()=>{window.removeEventListener('pointerdown',close);window.removeEventListener('keydown',key)}},[context])
