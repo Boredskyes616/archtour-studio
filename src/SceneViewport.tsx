@@ -322,6 +322,85 @@ interface ViewportProps {
   onRendererReady: (renderer: THREE.WebGLRenderer) => void
   onReady: (api: ViewportApi) => void
 }
+function FirstPersonControls({ camera, enabled, feet }: { camera: THREE.PerspectiveCamera; enabled: boolean; feet: [number,number,number] }) {
+  const { gl } = useThree()
+  const keys = useRef(new Set<string>())
+  const dragging = useRef(false)
+  const yaw = useRef(0)
+  const pitch = useRef(0)
+  const offset = useRef(new THREE.Vector3())
+
+  useEffect(() => {
+    const direction = new THREE.Vector3()
+    camera.getWorldDirection(direction)
+    yaw.current = Math.atan2(-direction.x, -direction.z)
+    pitch.current = Math.asin(THREE.MathUtils.clamp(direction.y, -1, 1))
+  }, [camera])
+
+  useEffect(() => {
+    if (!enabled) {
+      keys.current.clear()
+      dragging.current = false
+      return
+    }
+    const element = gl.domElement
+    const onKeyDown = (event: KeyboardEvent) => {
+      const key = event.key.toLowerCase()
+      if (!['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright'].includes(key)) return
+      if ((event.target as HTMLElement | null)?.closest('input,textarea,select,[contenteditable="true"]')) return
+      event.preventDefault()
+      keys.current.add(key)
+    }
+    const onKeyUp = (event: KeyboardEvent) => keys.current.delete(event.key.toLowerCase())
+    const onBlur = () => keys.current.clear()
+    const onPointerDown = (event: PointerEvent) => {
+      if (event.button !== 0) return
+      dragging.current = true
+      element.setPointerCapture(event.pointerId)
+    }
+    const onPointerMove = (event: PointerEvent) => {
+      if (!dragging.current) return
+      yaw.current -= event.movementX * 0.0028
+      pitch.current = THREE.MathUtils.clamp(pitch.current - event.movementY * 0.0028, -1.48, 1.48)
+    }
+    const onPointerUp = () => { dragging.current = false }
+    window.addEventListener('keydown', onKeyDown)
+    window.addEventListener('keyup', onKeyUp)
+    window.addEventListener('blur', onBlur)
+    element.addEventListener('pointerdown', onPointerDown)
+    element.addEventListener('pointermove', onPointerMove)
+    element.addEventListener('pointerup', onPointerUp)
+    element.addEventListener('pointercancel', onPointerUp)
+    return () => {
+      window.removeEventListener('keydown', onKeyDown)
+      window.removeEventListener('keyup', onKeyUp)
+      window.removeEventListener('blur', onBlur)
+      element.removeEventListener('pointerdown', onPointerDown)
+      element.removeEventListener('pointermove', onPointerMove)
+      element.removeEventListener('pointerup', onPointerUp)
+      element.removeEventListener('pointercancel', onPointerUp)
+      keys.current.clear()
+    }
+  }, [enabled, gl])
+
+  useFrame((_, delta) => {
+    if (!enabled) return
+    const pressed = keys.current
+    const forward = Number(pressed.has('w') || pressed.has('arrowup')) - Number(pressed.has('s') || pressed.has('arrowdown'))
+    const strafe = Number(pressed.has('d') || pressed.has('arrowright')) - Number(pressed.has('a') || pressed.has('arrowleft'))
+    if (forward || strafe) {
+      const speed = 4.5 * Math.min(delta, 0.05)
+      const length = Math.hypot(forward, strafe) || 1
+      offset.current.x += (-Math.sin(yaw.current) * forward + Math.cos(yaw.current) * strafe) / length * speed
+      offset.current.z += (-Math.cos(yaw.current) * forward - Math.sin(yaw.current) * strafe) / length * speed
+    }
+    camera.position.set(feet[0] + offset.current.x, feet[1] + PLAYER.eyeHeight + offset.current.y, feet[2] + offset.current.z)
+    camera.rotation.order = 'YXZ'
+    camera.rotation.set(pitch.current, yaw.current, 0)
+  })
+  return null
+}
+
 function SceneContents({tool,snap,drawMode,culling,showGrid,showAxes,playerStart,spawn,showPlayer,cameraMode,setPlayerStart,onReady}: ViewportProps) {
   const items = useEditor(s => s.items), lights = useEditor(s => s.lights)
   const colliderEntries = collectColliderEntries(items)
@@ -387,6 +466,7 @@ function SceneContents({tool,snap,drawMode,culling,showGrid,showAxes,playerStart
     <Physics gravity={[0,-PLAYER.gravity,0]} debug={colliderEntries.length>0}>{colliderEntries.map((entry,index)=><ColliderBody key={`${entry.root.uuid}:${index}`} entry={entry}/>)}</Physics>
     {node && <SelectionBounds object={node}/>}
     {node && node.parent && tool !== 'select' && <TransformControls key={node.uuid} object={node} mode={tool} size={.85} translationSnap={snap?0.25:undefined} rotationSnap={snap?Math.PI/12:undefined} scaleSnap={snap?0.1:undefined} onMouseDown={beginEdit} onMouseUp={endEdit}/>}
+    <FirstPersonControls camera={firstPersonCamera} enabled={cameraMode === 'preview'} feet={playerFeet}/>
     <OrbitControls makeDefault camera={thirdPersonCamera} enabled={cameraMode === 'editor'}/>
     <CameraRig onReady={onReady} playerStart={playerStart} camera={thirdPersonCamera} setPlayerStart={setPlayerStart}/>
     <GizmoHelper alignment="bottom-right" margin={[52,56]}>
