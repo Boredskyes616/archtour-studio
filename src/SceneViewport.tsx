@@ -247,7 +247,7 @@ function MultiSelectionTransform({targets,items,tool,snap}:{targets:ObjectSelect
     group.rotation.set(0,0,0);group.scale.set(1,1,1);group.updateMatrixWorld(true)
     useEditor.getState().endEdit()
   }
-  return <><primitive object={group}/>{tool!=='select'&&nodes.length>1&&<TransformControls object={group} mode={tool} size={.9} translationSnap={snap ? 0.25 : undefined} rotationSnap={snap?Math.PI/12:undefined} scaleSnap={snap ? 0.1 : undefined} onMouseDown={start} onObjectChange={change} onMouseUp={finish}/>}</>
+  return <><primitive object={group}/>{tool!=='select'&&nodes.length>0&&<TransformControls object={group} mode={tool} size={.9} translationSnap={snap ? 0.25 : undefined} rotationSnap={snap?Math.PI/12:undefined} scaleSnap={snap ? 0.1 : undefined} onMouseDown={start} onObjectChange={change} onMouseUp={finish}/>}</>
 }
 
 function ColliderBody({entry}:{entry:ColliderEntry}) {
