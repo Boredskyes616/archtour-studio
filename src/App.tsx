@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import * as THREE from 'three'
-import { Axis3d, Box, Camera, Download, Eye, FileUp, Focus, FolderOpen, Grid3x3, Keyboard, Layers, Lightbulb, Magnet, MapPin, MousePointer2, Move3d, PanelLeft, Play, Plus, Redo2, Rotate3d, Save, Scaling, Settings2, Sun, Undo2 } from 'lucide-react'
+import { Axis3d, Box, Camera, Download, FileUp, Focus, FolderOpen, Grid3x3, Keyboard, Layers, Lightbulb, Magnet, MapPin, MousePointer2, Move3d, PanelLeft, Play, Plus, Redo2, Rotate3d, Save, Scaling, Settings2, Sun, Undo2 } from 'lucide-react'
 import SceneViewport, { type CameraView, type Tool, type ViewportApi, type ViewportCameraMode } from './SceneViewport'
 import HierarchyPanel from './components/HierarchyPanel'
 import { usePlayerSpawn } from './usePlayerSpawn'
@@ -210,8 +210,8 @@ export default function App() {
           <Menu label={`Draw mode: ${DRAW_MODES.find(m => m[0]===drawMode)![1]}`} entries={DRAW_MODES.map(([id,label]): MenuEntry => ({ label, checked:drawMode===id, onSelect:() => setDrawMode(id) }))}><Layers size={15}/></Menu>
           <Menu label="Camera views" entries={VIEWS.map(([id,label,key]): MenuEntry => ({ label, shortcut:key || undefined, icon:id==='frame' ? <Focus size={13}/> : id==='spawn' ? <MapPin size={13}/> : <Camera size={13}/>, onSelect:() => view(id) }))}><Camera size={15}/></Menu>
           <span className="sep"/>
-          <IconButton label="Editor: free-fly / orbit camera" active={cameraMode==='editor'} onClick={() => setCameraMode('editor')}><Camera size={15}/></IconButton>
-          <IconButton label="Preview: first-person camera" active={cameraMode==='preview'} onClick={() => setCameraMode('preview')}><Eye size={15}/></IconButton>
+          <IconButton label="Orbit / free-fly camera" active={cameraMode==='editor'} onClick={() => setCameraMode('editor')}><img src="https://www.svgrepo.com/show/473087/camera-rotate.svg" alt="" aria-hidden="true" draggable={false} className="mode-icon"/></IconButton>
+          <IconButton label="First-person camera" active={cameraMode==='preview'} onClick={() => setCameraMode('preview')}><img src="https://www.svgrepo.com/show/182700/view-eye.svg" alt="" aria-hidden="true" draggable={false} className="mode-icon"/></IconButton>
         </div>
         <div className="status" role="status" aria-live="polite"><span className={busy ? 'pulse' : ''}>{status}</span></div>
         <div className="counts">{itemCount} {itemCount===1?'model':'models'} · {lightCount} {lightCount===1?'light':'lights'}{selectionType === 'object' && ' · Double-click to select a mesh'}</div>
