@@ -6,6 +6,7 @@ import * as THREE from 'three'
 import { RectAreaLightUniformsLib } from 'three/addons/lights/RectAreaLightUniformsLib.js'
 import { useEditor } from './store'
 import { applyCulling } from './culling'
+import { normalizeOpaqueBlendMaterials } from './gltf'
 import { createNormalizedDepthMaterial, updateNormalizedDepthMaterial } from './depth'
 import { colliderShape, collectColliderEntries, type ColliderEntry } from './physics'
 import { PLAYER } from './player'
@@ -109,6 +110,7 @@ function isShown(node: THREE.Object3D) {
   return true
 }
 function ImportedObject({ item, culling }: { item: SceneItem; culling: Culling }) {
+  useEffect(() => { normalizeOpaqueBlendMaterials(item.object) }, [item])
   useEffect(() => { applyCulling(item.object, culling) }, [item, culling.frustum, culling.side, culling.depthTest, culling.depthWrite])
   // Click selects the model; double-click drills into the mesh under the cursor.
   const pick = (e: ThreeEvent<MouseEvent>, deep: boolean) => {
