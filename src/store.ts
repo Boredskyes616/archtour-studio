@@ -2,8 +2,8 @@ import { create } from 'zustand'
 import * as THREE from 'three'
 import type { Object3D } from 'three'
 import type { SceneItem, LightRecord, EnvironmentSettings, ColliderKind, TourHotspot } from './types'
-import type { PlayerStart } from './projectIO'
-import { DEFAULT_PLAYER_START } from './projectIO'
+import type { PlayerStart, Culling, DrawMode } from './projectIO'
+import { DEFAULT_PLAYER_START, DEFAULT_CULLING, DEFAULT_PROJECT_NAME } from './projectIO'
 import { setNodeHidden } from './visibility'
 
 interface NodeState {
@@ -23,6 +23,9 @@ interface EditorSnapshot {
   environment: EnvironmentSettings
   hotspots: TourHotspot[]
   playerStart: PlayerStart
+  projectName: string
+  drawMode: DrawMode
+  culling: Culling
   nodes: Map<Object3D, NodeState>
   materials: Map<THREE.Mesh, THREE.Material | THREE.Material[]>
   materialValues: Map<THREE.Material, Record<string, unknown>>
@@ -41,13 +44,19 @@ interface EditorState {
   environment: EnvironmentSettings
   hotspots: TourHotspot[]
   playerStart: PlayerStart
+  projectName: string
+  drawMode: DrawMode
+  culling: Culling
   past: EditorSnapshot[]
   future: EditorSnapshot[]
   pendingEdit: EditorSnapshot | null
   revision: number
   addItem: (item: SceneItem) => void
   select: (selection: Selection) => void
-  replaceProject: (items: SceneItem[], lights: LightRecord[], environment: EnvironmentSettings, hotspots?: TourHotspot[], playerStart?: PlayerStart) => void
+  replaceProject: (items: SceneItem[], lights: LightRecord[], environment: EnvironmentSettings, hotspots?: TourHotspot[], playerStart?: PlayerStart, projectName?: string, drawMode?: DrawMode, culling?: Culling) => void
+  setProjectName: (name: string) => void
+  setDrawMode: (mode: DrawMode) => void
+  setCulling: (update: (value: Culling) => Culling) => void
   setPlayerStart: (update: (value: PlayerStart) => PlayerStart) => void
   addHotspot: (hotspot: TourHotspot) => void
   updateHotspot: (id: string, patch: Partial<TourHotspot>) => void
@@ -84,7 +93,7 @@ const readNode = (node: Object3D): NodeState => ({
   collider: node.userData.archtourCollider ? { ...node.userData.archtourCollider } : undefined,
 })
 const copyPlayerStart = (value: PlayerStart): PlayerStart => ({...value,position:[...value.position],target:[...value.target],capsulePosition:value.capsulePosition?[...value.capsulePosition]:undefined,cameraRoles:value.cameraRoles?{...value.cameraRoles}:undefined,cameras:value.cameras?{cameraA:{...value.cameras.cameraA,position:[...value.cameras.cameraA.position],target:[...value.cameras.cameraA.target]},cameraB:{...value.cameras.cameraB,position:[...value.cameras.cameraB.position],target:[...value.cameras.cameraB.target]}}:undefined})
-const capture = (state: Pick<EditorState,'items'|'lights'|'environment'|'hotspots'|'playerStart'>): EditorSnapshot => {
+const capture = (state: Pick<EditorState,'items'|'lights'|'environment'|'hotspots'|'playerStart'|'projectName'|'drawMode'|'culling'>): EditorSnapshot => {
   const nodes = new Map<Object3D, NodeState>()
   const materials = new Map<THREE.Mesh, THREE.Material | THREE.Material[]>()
   const materialValues = new Map<THREE.Material, Record<string, unknown>>()
@@ -105,7 +114,7 @@ const capture = (state: Pick<EditorState,'items'|'lights'|'environment'|'hotspot
       materialValues.set(material, values)
     }
   })
-  return {items:[...state.items],itemNames:new Map(state.items.map(item=>[item.id,item.name])),lights:copyLights(state.lights),environment:{...state.environment},hotspots:copyHotspots(state.hotspots),playerStart:copyPlayerStart(state.playerStart),nodes,materials,materialValues}
+  return {items:[...state.items],itemNames:new Map(state.items.map(item=>[item.id,item.name])),lights:copyLights(state.lights),environment:{...state.environment},hotspots:copyHotspots(state.hotspots),playerStart:copyPlayerStart(state.playerStart),projectName:state.projectName,drawMode:state.drawMode,culling:{...state.culling},nodes,materials,materialValues}
 }
 const restore = (snapshot: EditorSnapshot, currentItems: SceneItem[]) => {
   const savedNodes = new Set(snapshot.nodes.keys())
@@ -151,7 +160,7 @@ const restore = (snapshot: EditorSnapshot, currentItems: SceneItem[]) => {
   }
   for (const item of snapshot.items) item.object.visible = item.visible
   const items = snapshot.items.map(item=>({...item,name:snapshot.itemNames.get(item.id)??item.name}))
-  return {items,lights:copyLights(snapshot.lights),environment:{...snapshot.environment},hotspots:copyHotspots(snapshot.hotspots),playerStart:copyPlayerStart(snapshot.playerStart)}
+  return {items,lights:copyLights(snapshot.lights),environment:{...snapshot.environment},hotspots:copyHotspots(snapshot.hotspots),playerStart:copyPlayerStart(snapshot.playerStart),projectName:snapshot.projectName,drawMode:snapshot.drawMode,culling:{...snapshot.culling}}
 }
 const differs = (before: EditorSnapshot, state: EditorState) => {
   const sameList = (a: number[], b: number[]) => a.length===b.length && a.every((v,i)=>Math.abs(v-b[i])<1e-6)
@@ -184,6 +193,9 @@ const differs = (before: EditorSnapshot, state: EditorState) => {
   return JSON.stringify(before.lights) !== JSON.stringify(state.lights)
     || JSON.stringify(before.hotspots) !== JSON.stringify(state.hotspots)
     || JSON.stringify(before.playerStart) !== JSON.stringify(state.playerStart)
+    || before.projectName !== state.projectName
+    || before.drawMode !== state.drawMode
+    || JSON.stringify(before.culling) !== JSON.stringify(state.culling)
     || env(before.environment) !== env(state.environment)
 }
 const withHistory = (state:EditorState,next:Partial<EditorState>):Partial<EditorState> =>
@@ -207,10 +219,14 @@ export const useEditor=create<EditorState>((set)=>({
   ],
   environment:{name:'Default environment',backgroundVisible:false,intensity:1,rotation:0},
   hotspots:[],playerStart:copyPlayerStart(DEFAULT_PLAYER_START),
+  projectName:DEFAULT_PROJECT_NAME,drawMode:'shaded',culling:{...DEFAULT_CULLING},
   past:[],future:[],pendingEdit:null,revision:0,canUndo:false,canRedo:false,
   addItem:item=>set(s=>withHistory(s,{items:[...s.items,item],selection:{type:'object',itemId:item.id,nodeId:null}})),
   select:selection=>set({selection}),
-  replaceProject:(items,lights,environment,hotspots=[],playerStart=DEFAULT_PLAYER_START)=>set({items,selection:null,lights,environment,hotspots:copyHotspots(hotspots),playerStart:copyPlayerStart(playerStart),past:[],future:[],pendingEdit:null,canUndo:false,canRedo:false}),
+  replaceProject:(items,lights,environment,hotspots=[],playerStart=DEFAULT_PLAYER_START,projectName=DEFAULT_PROJECT_NAME,drawMode='shaded',culling=DEFAULT_CULLING)=>set({items,selection:null,lights,environment,hotspots:copyHotspots(hotspots),playerStart:copyPlayerStart(playerStart),projectName,drawMode,culling:{...culling},past:[],future:[],pendingEdit:null,canUndo:false,canRedo:false}),
+  setProjectName:name=>set(s=>withHistory(s,{projectName:name})),
+  setDrawMode:drawMode=>set(s=>drawMode===s.drawMode?s:withHistory(s,{drawMode})),
+  setCulling:update=>set(s=>withHistory(s,{culling:update({...s.culling})})),
   setPlayerStart:update=>set(s=>({ ...withHistory(s,{playerStart:copyPlayerStart(update(copyPlayerStart(s.playerStart)))}), revision:s.revision+1 })),
   addHotspot:hotspot=>set(s=>withHistory(s,{hotspots:[...s.hotspots,hotspot]})),
   updateHotspot:(id,patch)=>set(s=>withHistory(s,{hotspots:s.hotspots.map(h=>h.id===id?{...h,...patch}:h)})),
