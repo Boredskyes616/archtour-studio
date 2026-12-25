@@ -10,7 +10,7 @@ import { IconButton } from './ui/controls'
 import Menu, { type MenuEntry } from './ui/Menu'
 import Tooltips from './ui/Tooltips'
 import { usePanelWidth } from './ui/usePanelWidth'
-import { DEFAULT_CAMERA_ROLES, DEFAULT_CULLING, DEFAULT_PROJECT_NAME, buildTourHtml, exportTourZip, importEnvironmentFile, importModel, clearProjectFileHandle, openProjectArchive, restoreProjectFileHandle, saveProjectArchive, type Culling, type DrawMode, type SceneData } from './projectIO'
+import { DEFAULT_CAMERA_ROLES, DEFAULT_CULLING, DEFAULT_PROJECT_NAME, buildTourHtml, exportTourZip, importEnvironmentFile, importModel, clearProjectFileHandle, openProjectArchive, restoreProjectFileHandle, saveProjectArchive, type Culling, type DrawMode, type ProjectFileHandle, type SceneData } from './projectIO'
 import { useEditor } from './store'
 import type { LightKind, SceneItem } from './types'
 
@@ -21,7 +21,7 @@ const message = (error: unknown) => error instanceof Error ? error.message : Str
 
 export default function App() {
   const modelInput = useRef<HTMLInputElement>(null), hdriInput = useRef<HTMLInputElement>(null), projectInput = useRef<HTMLInputElement>(null)
-  const projectFileHandle = useRef<FileSystemFileHandle | null>(null)
+  const projectFileHandle = useRef<ProjectFileHandle | null>(null)
   const canUndo = useEditor(s => s.canUndo), canRedo = useEditor(s => s.canRedo)
   const itemCount = useEditor(s => s.items.length), lightCount = useEditor(s => s.lights.length)
   const selectionType = useEditor(s => s.selection?.type)
