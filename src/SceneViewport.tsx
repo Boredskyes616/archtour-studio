@@ -7,7 +7,7 @@ import { RectAreaLightUniformsLib } from 'three/addons/lights/RectAreaLightUnifo
 import { useEditor } from './store'
 import { applyCulling } from './culling'
 import { createNormalizedDepthMaterial, updateNormalizedDepthMaterial } from './depth'
-import { colliderShape } from './physics'
+import { colliderShape, collectColliderEntries, type ColliderEntry } from './physics'
 import { PLAYER } from './player'
 import PlayerCapsule from './components/PlayerCapsule'
 import type { EditorSpawn } from './usePlayerSpawn'
@@ -127,10 +127,9 @@ function SelectionBounds({ object }: { object: THREE.Object3D }) {
   return <primitive object={helper}/>
 }
 
-function ColliderBody({item}:{item:SceneItem}) {
-  const collider = item.collider
+function ColliderBody({entry}:{entry:ColliderEntry}) {
   const revision = useEditor(s => s.pendingEdit ? -1 : s.revision)
-  const shape = useMemo(() => collider?.enabled && item.visible ? colliderShape(item.object, collider.kind) : null, [item, collider, revision])
+  const shape = useMemo(() => colliderShape(entry.root, entry.kind), [entry, revision])
   if (!shape) return null
   // Debug outline of exactly what the tour collides with.
   return <RigidBody key={`${shape.type}:${revision}`} type="fixed" colliders={false}>
@@ -167,6 +166,20 @@ function DrawModeSetup({mode}:{mode:DrawMode}) {
 /** Exposes camera actions to the toolbar and inspector, which live outside the canvas. */
 function CameraRig({ onReady, playerStart }: { onReady: (api: ViewportApi) => void; playerStart: PlayerStart }) {
   const camera = useThree(s => s.camera)
+  const items = useEditor(s => s.items)
+  const clipCamera = camera as THREE.PerspectiveCamera
+  useFrame(() => {
+    const bounds = new THREE.Box3()
+    items.forEach(item => { if (item.visible) bounds.expandByObject(item.object) })
+    if (bounds.isEmpty()) return
+    const sphere = bounds.getBoundingSphere(new THREE.Sphere())
+    const distance = camera.position.distanceTo(sphere.center)
+    const near = Math.max(.02, distance - sphere.radius * 1.2)
+    const far = Math.max(near + 10, distance + sphere.radius * 2.2)
+    if (Math.abs(clipCamera.near - near) > .01 || Math.abs(clipCamera.far - far) > .1) {
+      clipCamera.near = near; clipCamera.far = far; clipCamera.updateProjectionMatrix()
+    }
+  })
   const controls = useThree(s => s.controls) as unknown as { target: THREE.Vector3; update: () => void } | null
   useEffect(() => {
     if (!controls) return
@@ -222,6 +235,7 @@ interface ViewportProps {
 }
 function SceneContents({tool,snap,drawMode,culling,showGrid,showAxes,playerStart,spawn,showPlayer,onReady}: ViewportProps) {
   const items = useEditor(s => s.items), lights = useEditor(s => s.lights)
+  const colliderEntries = collectColliderEntries(items)
   const selection = useEditor(s => s.selection)
   useEditor(s => s.revision)
   const item = selection?.type === 'object' ? items.find(i => i.id === selection.itemId) : undefined
@@ -239,7 +253,7 @@ function SceneContents({tool,snap,drawMode,culling,showGrid,showAxes,playerStart
     {spawn && (showPlayer || selection?.type === 'spawn') && <PlayerCapsule feet={spawn.feet}/>}
     <mesh rotation={[-Math.PI/2,0,0]} position={[0,-.015,0]} receiveShadow><planeGeometry args={[500,500]}/><meshStandardMaterial color="#202023" roughness={.95}/></mesh>
     {items.map(i => <ImportedObject key={i.id} item={i} culling={culling}/>)}
-    <Physics gravity={[0,-PLAYER.gravity,0]} debug={items.some(i=>i.collider?.enabled)}>{items.filter(i=>i.collider?.enabled).map(i=><ColliderBody key={i.id} item={i}/>)}</Physics>
+    <Physics gravity={[0,-PLAYER.gravity,0]} debug={colliderEntries.length>0}>{colliderEntries.map((entry,index)=><ColliderBody key={`${entry.root.uuid}:${index}`} entry={entry}/>)}</Physics>
     {node && <SelectionBounds object={node}/>}
     {node && node.parent && tool !== 'select' && <TransformControls key={node.uuid} object={node} mode={tool} size={.85} translationSnap={snap?0.25:undefined} rotationSnap={snap?Math.PI/12:undefined} scaleSnap={snap?0.1:undefined} onMouseDown={beginEdit} onMouseUp={endEdit}/>}
     <OrbitControls makeDefault/>
@@ -250,5 +264,5 @@ function SceneContents({tool,snap,drawMode,culling,showGrid,showAxes,playerStart
   </>
 }
 export default function SceneViewport(props: ViewportProps) {
-  return <Canvas onPointerMissed={(e) => { if (e.type === 'click') useEditor.getState().select(null) }} onCreated={({gl})=>props.onRendererReady(gl)} shadows camera={{position:[8,6,10],fov:45}} gl={{antialias:true,powerPreference:'high-performance'}}><SceneContents {...props}/></Canvas>
+  return <Canvas onPointerMissed={(e) => { if (e.type === 'click') useEditor.getState().select(null) }} onCreated={({gl})=>props.onRendererReady(gl)} shadows camera={{position:[8,6,10],fov:45}} gl={{antialias:true,powerPreference:'high-performance',logarithmicDepthBuffer:true}}><SceneContents {...props}/></Canvas>
 }

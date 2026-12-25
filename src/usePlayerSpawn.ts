@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import RAPIER from '@dimforge/rapier3d-compat'
 import * as THREE from 'three'
-import { buildWorld, resolveSpawn, type SpawnStatus } from './physics'
+import { buildWorld, collectColliderEntries, resolveSpawn, type SpawnStatus } from './physics'
 import { PLAYER } from './player'
 import type { PlayerStart } from './projectIO'
 import { useEditor } from './store'
@@ -19,10 +19,11 @@ export function usePlayerSpawn(playerStart: PlayerStart): EditorSpawn | null {
     ready ??= RAPIER.init()
     void ready.then(() => {
       if (cancelled) return
-      const enabled = items.filter(i => i.visible && i.collider?.enabled).map(i => ({ root: i.object, kind: i.collider!.kind }))
+      const enabled = collectColliderEntries(items)
       const { world, count } = buildWorld(enabled)
-      const [x, y, z] = playerStart.position
-      const result = resolveSpawn(world, count, playerStart.position)
+      const capsulePosition = playerStart.capsulePosition ?? playerStart.position
+      const [x, y, z] = capsulePosition
+      const result = resolveSpawn(world, count, capsulePosition)
       world.free()
       let feet = result.feet
       if (!feet) {

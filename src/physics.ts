@@ -2,7 +2,7 @@
 import RAPIER from '@dimforge/rapier3d-compat'
 import * as THREE from 'three'
 import { PLAYER, capsuleHalfHeight, jumpSpeed } from './player'
-import type { ColliderKind } from './types'
+import type { ColliderKind, SceneItem } from './types'
 
 type V3 = [number, number, number]
 export type ColliderShape =
@@ -11,7 +11,31 @@ export type ColliderShape =
   | { type: 'capsule'; center: V3; quaternion: [number,number,number,number]; halfHeight: number; radius: number }
   | { type: 'convexHull'; vertices: Float32Array }
   | { type: 'trimesh'; vertices: Float32Array; indices: Uint32Array }
-export interface ColliderEntry { root: THREE.Object3D; kind: ColliderKind }
+export interface ColliderEntry { root: THREE.Object3D; kind: ColliderKind; itemId?: string }
+
+/** Collect explicitly enabled collider nodes. A collider on an ancestor owns its subtree,
+ * preventing accidental duplicate collision surfaces when both parent and child are enabled. */
+export function collectColliderEntries(items: SceneItem[]): ColliderEntry[] {
+  const entries: ColliderEntry[] = []
+  for (const item of items) {
+    if (!item.visible || !item.object.visible) continue
+    const visit = (node: THREE.Object3D, ancestorEnabled: boolean) => {
+      if (!node.visible) return
+      const saved = node.userData.archtourCollider as { enabled?: boolean; kind?: ColliderKind } | undefined
+      const legacy = node === item.object ? item.collider : undefined
+      const setting = saved ?? legacy
+      const enabled = !!setting?.enabled && !!setting.kind
+      if (enabled && !ancestorEnabled) entries.push({ root: node, kind: setting!.kind!, itemId: item.id })
+      for (const child of node.children) visit(child, ancestorEnabled || enabled)
+    }
+    visit(item.object, false)
+    // Older projects may have a root collider without the new node metadata.
+    if (!item.object.userData.archtourCollider && item.collider?.enabled && !entries.some(entry => entry.root === item.object)) {
+      entries.push({ root: item.object, kind: item.collider.kind, itemId: item.id })
+    }
+  }
+  return entries
+}
 
 /**
  * World-space collision shape for one explicitly enabled model. Hidden nodes are skipped.
@@ -86,7 +110,7 @@ export function buildWorld(entries: ColliderEntry[]) {
 export type SpawnStatus = 'walk' | 'no-colliders' | 'no-floor' | 'blocked'
 export const SPAWN_MESSAGES: Record<SpawnStatus, string> = {
   walk: 'Visitors walk from here with gravity and collision.',
-  'no-colliders': 'No collider is enabled, so the tour uses the free camera. Enable one on the floor to walk.',
+  'no-colliders': 'No collider is enabled, so the tour uses the free camera. Enable a collider on a floor mesh to walk.',
   'no-floor': 'No collider floor below this point, so the tour uses the free camera.',
   blocked: 'This point is inside a collider, so the tour uses the free camera. Use Triangle mesh for interiors.',
 }

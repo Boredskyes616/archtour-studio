@@ -213,7 +213,7 @@ export default function App() {
       </section>
       <Inspector spawn={spawn} playerStart={playerStart} setPlayerStart={setPlayerStart} drawMode={drawMode} setDrawMode={setDrawMode} culling={culling} setCulling={setCulling}
         onImportEnvironment={() => hdriInput.current?.click()}
-        onUseViewAsStart={() => { const current = viewport.current?.currentView(); if (current) { setPlayerStart(current); setStatus('Player start set from view') } }}
+        onUseViewAsStart={() => { const current = viewport.current?.currentView(); if (current) { setPlayerStart(v => ({...v,position:current.position,target:current.target})); setStatus('Camera start set from view') } }}
         onLookThroughStart={() => view('spawn')}
         onCreateHotspot={createHotspot}/>
       <div className="resizer" style={{ left:left.width }} aria-label="Resize objects panel" {...left.handle}/>
