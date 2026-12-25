@@ -48,7 +48,7 @@ export function DialogsProvider({children}:{children:ReactNode}){
         <div className="dialog-head"><strong id="app-dialog-title">{active.title}</strong><IconButton label="Close dialog" onClick={()=>settle(active.kind==='confirm'?false:active.kind==='prompt'?null:undefined)}><X size={14}/></IconButton></div>
         <div className="app-dialog-body">
           <span className="app-dialog-icon">{active.kind==='confirm'?<AlertTriangle size={17}/>:<Info size={17}/>}</span>
-          <div className="app-dialog-content"><p>{active.message}</p>{active.kind==='prompt'&&<input ref={input} className="input" value={undefined} defaultValue={active.defaultValue??''} aria-label="Value" onKeyDown={event=>{if(event.key==='Escape'){event.preventDefault();settle(null)}}}/>}</div>
+          <div className="app-dialog-content"><p>{active.message}</p>{active.kind==='prompt'&&<input ref={input} className="input" defaultValue={active.defaultValue??''} aria-label="Value" onKeyDown={event=>{if(event.key==='Escape'){event.preventDefault();settle(null)}}}/>}</div>
         </div>
         <div className="app-dialog-actions">
           {active.kind!=='alert'&&<button type="button" className="btn ghost" onClick={()=>settle(active.kind==='confirm'?false:null)}>Cancel</button>}
