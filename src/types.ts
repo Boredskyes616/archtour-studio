@@ -45,7 +45,7 @@ export interface TourHotspot {
   position: [number, number, number]
 }
 export interface ProjectDocument {
-  schemaVersion: 1 | 2
+  schemaVersion: 1 | 2 | 3
   name: string
   objects: Array<{ id: string; name: string; visible: boolean; collider?: SceneItem['collider']; assetPath?: string; transform?: {position:[number,number,number];quaternion:[number,number,number,number];scale:[number,number,number]} }>
   lights: LightRecord[]
