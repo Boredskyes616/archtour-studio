@@ -167,6 +167,7 @@ function DrawModeSetup({mode}:{mode:DrawMode}) {
 function CameraRig({ onReady, playerStart }: { onReady: (api: ViewportApi) => void; playerStart: PlayerStart }) {
   const camera = useThree(s => s.camera)
   const items = useEditor(s => s.items)
+  const clipCamera = camera as THREE.PerspectiveCamera
   useFrame(() => {
     const bounds = new THREE.Box3()
     items.forEach(item => { if (item.visible) bounds.expandByObject(item.object) })
@@ -175,8 +176,8 @@ function CameraRig({ onReady, playerStart }: { onReady: (api: ViewportApi) => vo
     const distance = camera.position.distanceTo(sphere.center)
     const near = Math.max(.02, distance - sphere.radius * 1.2)
     const far = Math.max(near + 10, distance + sphere.radius * 2.2)
-    if (Math.abs(camera.near - near) > .01 || Math.abs(camera.far - far) > .1) {
-      camera.near = near; camera.far = far; camera.updateProjectionMatrix()
+    if (Math.abs(clipCamera.near - near) > .01 || Math.abs(clipCamera.far - far) > .1) {
+      clipCamera.near = near; clipCamera.far = far; clipCamera.updateProjectionMatrix()
     }
   })
   const controls = useThree(s => s.controls) as unknown as { target: THREE.Vector3; update: () => void } | null
