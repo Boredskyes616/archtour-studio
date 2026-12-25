@@ -145,15 +145,16 @@ export default function App() {
     const mod = event.ctrlKey || event.metaKey
     // Keep the browser's own save/open dialogs from appearing, even inside a field.
     if (mod && (key === 's' || key === 'o')) { event.preventDefault(); if (!busy) key === 's' ? void saveProject(event.shiftKey) : openProjectDialog(); return }
+    const { undo, redo, select } = useEditor.getState()
+    // Global history shortcuts take priority even while an inspector field is focused.
+    if (mod && key === 'z') { event.preventDefault(); event.shiftKey ? redo() : undo(); return }
+    if (mod && key === 'y') { event.preventDefault(); redo(); return }
     if (typing) return
     // In first-person mode these keys belong exclusively to the player controller.
     // Do not let editor tool shortcuts re-render the capsule at its saved spawn point.
     if (cameraMode === 'preview' && ['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright'].includes(key)) return
-    const { undo, redo, select } = useEditor.getState()
     if (mod) {
-      if (key === 'z' && !event.shiftKey) { event.preventDefault(); undo() }
-      else if (key === 'y' || (key === 'z' && event.shiftKey)) { event.preventDefault(); redo() }
-      else if (key === 'i') { event.preventDefault(); openModels() }
+      if (key === 'i') { event.preventDefault(); openModels() }
       return
     }
     if (event.altKey) return
