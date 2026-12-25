@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode, type MouseEvent } from 'react'
 import type * as THREE from 'three'
-import { Box, ChevronRight, Component, Copy, Eye, EyeOff, FileUp, Globe, Lightbulb, Plus, Search, Sun, Trash2, Pencil, CornerDownRight, X } from 'lucide-react'
+import { Box, ChevronRight, Component, Copy, Eye, EyeOff, FileUp, Globe, Lightbulb, Plus, Search, Sun, Trash2, Pencil, CornerDownRight, UserRound, X } from 'lucide-react'
 import { useEditor } from '../store'
 import { nodeName } from '../visibility'
 import { IconButton } from '../ui/controls'
@@ -12,7 +12,7 @@ type ContextState = ObjectTarget & { x:number; y:number }
 function TreeRow({ depth, icon, name, selected, hidden, expandable, expanded, onToggle, onSelect, onVisibility, visible, onContextMenu, onRename }: {
   depth:number; icon:ReactNode; name:string; selected:boolean; hidden?:boolean
   expandable?:boolean; expanded?:boolean; onToggle?:()=>void; onSelect:()=>void; onVisibility?:()=>void; visible?:boolean
-  onContextMenu?:(event:React.MouseEvent)=>void; onRename?:()=>void
+  onContextMenu?:(event:MouseEvent)=>void; onRename?:()=>void
 }) {
   const row=useRef<HTMLDivElement>(null)
   useEffect(()=>{if(selected)row.current?.scrollIntoView({block:'nearest'})},[selected])
@@ -76,9 +76,9 @@ export default function HierarchyPanel({addEntries,onImport,showPlayer,onToggleP
   const shows=(name:string)=>!needle||name.toLowerCase().includes(needle)
   const shownLights=lights.filter(light=>shows(light.name))
   const shownItems=items.filter(item=>!matches||matches.has(item.object.uuid))
-  const contextEntries:MenuEntry[]=[]
+  const contextEntries:Array<{label:string;icon:ReactNode;onClick:()=>void;danger?:boolean}>=[]
   if(context&&contextNode){
-    contextEntries.push({label:'Rename',icon:<Pencil size={13}/>,action:()=>beginRename(context,contextNode.name)})
+    contextEntries.push({label:'Rename',icon:<Pencil size={13}/>,onClick:()=>beginRename(context,contextNode.name)})
     contextEntries.push({label:'Duplicate',icon:<Copy size={13}/>,action:()=>{duplicateObject(context.itemId,context.nodeId);closeContext()}})
     if(context.nodeId)contextEntries.push({label:'Move to model root',icon:<CornerDownRight size={13}/>,action:()=>{reparentObject(context.itemId,context.nodeId!,null);closeContext()}})
     if(canParent&&selectedTarget)contextEntries.push({label:'Make child of selected mesh',icon:<CornerDownRight size={13}/>,action:()=>{reparentObject(context.itemId,context.nodeId!,selectedTarget.nodeId);closeContext()}})
@@ -105,7 +105,7 @@ export default function HierarchyPanel({addEntries,onImport,showPlayer,onToggleP
       {!needle&&!items.length&&<div className="pad"><p className="hint">No models yet.</p><button type="button" className="btn block" onClick={onImport}><FileUp size={13}/>Import GLB / GLTF</button></div>}
     </div>
     {context&&contextNode&&<div className="hierarchy-context-menu" role="menu" style={{left:context.x,top:context.y}} onContextMenu={e=>e.preventDefault()}>
-      {contextEntries.map((entry,index)=><button key={index} type="button" role="menuitem" className={entry.danger?'danger':''} onClick={entry.action}><span>{entry.icon}</span>{entry.label}</button>)}
+      {contextEntries.map((entry,index)=><button key={index} type="button" role="menuitem" className={entry.danger?'danger':''} onClick={entry.onClick}><span>{entry.icon}</span>{entry.label}</button>)}
     </div>}
   </aside>
 }
