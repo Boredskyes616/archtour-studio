@@ -28,6 +28,7 @@ export type Selection =
   | { type: 'object'; itemId: string; nodeId: string | null }
   | { type: 'light'; id: string }
   | { type: 'spawn' }
+  | { type: 'camera'; id: 'camera-a' | 'camera-b' }
   | null
 
 interface EditorState {
