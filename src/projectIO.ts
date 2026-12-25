@@ -217,7 +217,7 @@ export async function saveProjectArchive(
       if (requested !== 'granted') throw new Error('Write access was not granted. Use Save As to choose a writable destination.')
     }
   } else if (options.saveAs) {
-    await persistProjectHandle(null)
+    await persistProjectFileHandle(null)
   }
 
   const { name, items, lights, environment, hotspots, playerStart } = scene
