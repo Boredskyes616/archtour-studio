@@ -59,7 +59,17 @@ function EnvironmentSetup() {
   }, [scene, environment.texture, environment.backgroundVisible, environment.intensity, environment.rotation])
   return null
 }
-function ImportedObject({ item }: { item: SceneItem }) {
+function ImportedObject({ item, culling }: { item: SceneItem; culling: {frustum:boolean;side:'front'|'back'|'double';depthTest:boolean;depthWrite:boolean} }) {
+  useEffect(() => {
+    const side = culling.side === 'double' ? THREE.DoubleSide : culling.side === 'back' ? THREE.BackSide : THREE.FrontSide
+    item.object.traverse(node => {
+      const mesh = node as THREE.Mesh
+      if (!mesh.isMesh) return
+      mesh.frustumCulled = culling.frustum
+      const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material]
+      materials.forEach(material => { material.side = side; material.depthTest = culling.depthTest; material.depthWrite = culling.depthWrite; material.needsUpdate = true })
+    })
+  }, [item, culling.frustum, culling.side, culling.depthTest, culling.depthWrite])
   const selected = useEditor(s => s.selectedId === item.id)
   const select = useEditor(s => s.select)
   return <group><primitive object={item.object} visible={item.visible} onClick={(e: ThreeEvent<MouseEvent>) => { e.stopPropagation(); select(item.id) }}/>{selected && item.object.visible && <SelectionBounds object={item.object}/>}</group>
@@ -116,7 +126,21 @@ function ColliderBody({item}:{item:SceneItem}) {
   </RigidBody>
 }
 
-function SceneContents({mode,snap}:{mode:'translate'|'rotate'|'scale';snap:boolean}) {
+function DrawModeSetup({mode}:{mode:'shaded'|'wireframe'|'depth'|'normals'}) {
+  const scene = useThree(state => state.scene)
+  useEffect(() => {
+    if (mode === 'shaded') { scene.overrideMaterial = null; return }
+    const material: THREE.Material = mode === 'depth'
+      ? new THREE.MeshDepthMaterial({depthPacking:THREE.RGBADepthPacking})
+      : mode === 'normals'
+        ? new THREE.MeshNormalMaterial()
+        : new THREE.MeshBasicMaterial({color:'#d8dbe0',wireframe:true})
+    scene.overrideMaterial = material
+    return () => { if (scene.overrideMaterial === material) scene.overrideMaterial = null; material.dispose() }
+  }, [scene, mode])
+  return null
+}
+function SceneContents({mode,snap,drawMode,culling}:{mode:'translate'|'rotate'|'scale';snap:boolean;drawMode:'shaded'|'wireframe'|'depth'|'normals';culling:{frustum:boolean;side:'front'|'back'|'double';depthTest:boolean;depthWrite:boolean}}) {
   const items = useEditor(s => s.items), lights = useEditor(s => s.lights)
   const selectedId = useEditor(s => s.selectedId)
   const selected = items.find(item => item.id === selectedId)
@@ -124,15 +148,16 @@ function SceneContents({mode,snap}:{mode:'translate'|'rotate'|'scale';snap:boole
   return <>
     <color attach="background" args={['#202329']}/>
     <EnvironmentSetup/>
+    <DrawModeSetup mode={drawMode}/>
     <Grid infiniteGrid cellSize={1} sectionSize={5} fadeDistance={45} sectionColor="#59616d" cellColor="#343a43"/>
     <Suspense fallback={null}>{lights.map(light => <LightObject key={light.id} light={light}/>)}</Suspense>
     <mesh rotation={[-Math.PI/2,0,0]} position={[0,-.015,0]} receiveShadow><planeGeometry args={[500,500]}/><meshStandardMaterial color="#282c32" roughness={.9}/></mesh>
-    {items.map(item => <ImportedObject key={item.id} item={item}/>)}
+    {items.map(item => <ImportedObject key={item.id} item={item} culling={culling}/>)}
     <Physics gravity={[0,-9.81,0]} debug={items.some(item=>item.collider?.enabled)}>{items.filter(item=>item.collider?.enabled).map(item=><ColliderBody key={item.id} item={item}/>)}</Physics>
     {selected && <TransformControls object={selected.object} mode={mode} translationSnap={snap?0.25:undefined} rotationSnap={snap?Math.PI/12:undefined} scaleSnap={snap?0.1:undefined} onMouseDown={beginTransform} onMouseUp={endTransform}/>}
     <OrbitControls makeDefault/>
   </>
 }
-export default function SceneViewport({onRendererReady,mode,snap}:{onRendererReady:(renderer:THREE.WebGLRenderer)=>void;mode:'translate'|'rotate'|'scale';snap:boolean}) {
-  return <div className="viewport"><Canvas onCreated={({gl})=>onRendererReady(gl)} shadows camera={{position:[8,6,10],fov:45}} gl={{antialias:true,powerPreference:'high-performance'}}><SceneContents mode={mode} snap={snap}/></Canvas><div className="viewport-hint">Drag to orbit <span>·</span> Right-drag to pan <span>·</span> Scroll to zoom</div></div>
+export default function SceneViewport({onRendererReady,mode,snap,drawMode,culling}:{onRendererReady:(renderer:THREE.WebGLRenderer)=>void;mode:'translate'|'rotate'|'scale';snap:boolean;drawMode:'shaded'|'wireframe'|'depth'|'normals';culling:{frustum:boolean;side:'front'|'back'|'double';depthTest:boolean;depthWrite:boolean}}) {
+  return <div className="viewport"><Canvas onCreated={({gl})=>onRendererReady(gl)} shadows camera={{position:[8,6,10],fov:45}} gl={{antialias:true,powerPreference:'high-performance'}}><SceneContents mode={mode} snap={snap} drawMode={drawMode} culling={culling}/></Canvas><div className="viewport-hint">Drag to orbit <span>·</span> Right-drag to pan <span>·</span> Scroll to zoom</div></div>
 }
