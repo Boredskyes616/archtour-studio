@@ -186,7 +186,8 @@ export const useEditor=create<EditorState>((set)=>({
     const next=withHistory(s,{})
     if(node===item.object){
       const items=s.items.filter(entry=>entry.id!==itemId)
-      return {...next,items,selection:null,revision:s.revision+1}
+      const hotspots=s.hotspots.filter(hotspot=>hotspot.objectId!==itemId)
+      return {...next,items,hotspots,selection:null,revision:s.revision+1}
     }
     node.removeFromParent()
     return {...next,selection:null,revision:s.revision+1}
