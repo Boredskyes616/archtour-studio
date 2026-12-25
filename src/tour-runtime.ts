@@ -118,7 +118,7 @@ function collectWorldGeometry(root:THREE.Object3D){
   return {vertices:new Float32Array(vertices),indices:new Uint32Array(indices),min,max}
 }
 function addModelCollider(root:THREE.Object3D,settings?:ColliderSettings){
-  if(!settings?.enabled)return
+  if(!root.visible||!settings?.enabled)return
   const geometry=collectWorldGeometry(root)
   if(geometry.vertices.length<9)return
   const center=geometry.min.clone().add(geometry.max).multiplyScalar(.5)
@@ -179,6 +179,14 @@ async function start(){
       marker.addEventListener('click',()=>showHotspot(hotspot));hotspotLayer.append(marker)
       markers.push({marker,vector:new THREE.Vector3(...hotspot.position)})
     }
+    const bounds=new THREE.Box3().setFromObject(scene)
+    if(!bounds.isEmpty()){
+      const size=bounds.getSize(new THREE.Vector3())
+      const extent=Math.max(size.x,size.y,size.z,1)
+      camera.near=Math.max(.01,extent/1000)
+      camera.far=Math.max(1000,extent*20)
+      camera.updateProjectionMatrix()
+    }
     createPlayer()
     if(loading)loading.remove()
     if(!data.models?.some(model=>model.collider?.enabled)){
@@ -215,6 +223,7 @@ window.addEventListener('keydown',event=>{
 })
 window.addEventListener('keyup',event=>moveKeys.delete(event.key.toLowerCase()))
 window.addEventListener('blur',()=>{moveKeys.clear();pressed.clear();controls.dragging=false})
+window.addEventListener('beforeunload',()=>{physicsWorld?.free()})
 canvas.addEventListener('pointerdown',event=>{
   if(event.button!==0)return
   controls.dragging=true;controls.lastX=event.clientX;controls.lastY=event.clientY
