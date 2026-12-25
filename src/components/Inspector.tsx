@@ -6,7 +6,7 @@ import { nodeName } from '../visibility'
 import { SPAWN_MESSAGES } from '../physics'
 import type { EditorSpawn } from '../usePlayerSpawn'
 import MaterialInspector from './MaterialInspector'
-import { DEFAULT_PLAYER_START, type Culling, type DrawMode, type PlayerStart } from '../projectIO'
+import { DEFAULT_CAMERA_ROLES, DEFAULT_PLAYER_START, type CameraId, type Culling, type DrawMode, type PlayerStart } from '../projectIO'
 import type { ColliderKind, LightKind, LightRecord, SceneItem, TourHotspot } from '../types'
 
 export const DRAW_MODES: ReadonlyArray<readonly [DrawMode, string]> = [['shaded','Shaded'],['wireframe','Wireframe'],['depth','Depth'],['normals','Normals']]
@@ -112,7 +112,12 @@ function SpawnInspector({ spawn, playerStart, setPlayerStart, onUseViewAsStart, 
         onChange={(axis,value)=>setPlayerStart(v=>({...v,capsulePosition:(v.capsulePosition??v.position).map((n,i)=>i===axis?value:n) as PlayerStart['position']}))}/>
       <p className="hint">This controls the physics capsule spawn independently of the camera.</p>
     </Section>
-    <Section title="Camera">
+    <Section title="Camera assignment">
+      <Row label="First-person camera"><Select<CameraId> label="First-person camera" value={(playerStart.cameraRoles ?? DEFAULT_CAMERA_ROLES).firstPerson} options={[[ 'camera-a','Camera A' ],[ 'camera-b','Camera B' ]]} onChange={firstPerson => setPlayerStart(v => { const roles=v.cameraRoles ?? DEFAULT_CAMERA_ROLES; return { ...v, cameraRoles:{ firstPerson, thirdPerson:roles.thirdPerson===firstPerson ? (firstPerson==='camera-a'?'camera-b':'camera-a') : roles.thirdPerson } } })}/></Row>
+      <Row label="Third-person camera"><Select<CameraId> label="Third-person camera" value={(playerStart.cameraRoles ?? DEFAULT_CAMERA_ROLES).thirdPerson} options={[[ 'camera-a','Camera A' ],[ 'camera-b','Camera B' ]]} onChange={thirdPerson => setPlayerStart(v => { const roles=v.cameraRoles ?? DEFAULT_CAMERA_ROLES; return { ...v, cameraRoles:{ thirdPerson, firstPerson:roles.firstPerson===thirdPerson ? (thirdPerson==='camera-a'?'camera-b':'camera-a') : roles.firstPerson } } })}/></Row>
+      <p className="hint">The assigned first-person camera is attached to the player. The other camera remains independent for free-fly and orbit navigation.</p>
+    </Section>
+    <Section title="First-person camera transform">
       {(['position','target'] as const).map(key => <Vector key={key} label={key === 'position' ? 'Position' : 'Look at'} values={playerStart[key]}
         onChange={(axis, value) => setPlayerStart(v => ({ ...v, [key]: v[key].map((n, i) => i === axis ? value : n) as PlayerStart['position'] }))}/>)}
       <button type="button" className="btn block" onClick={onUseViewAsStart}><Camera size={13}/>Use current view</button>
