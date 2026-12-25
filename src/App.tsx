@@ -226,10 +226,7 @@ export default function App() {
     <div className="workspace" style={{ gridTemplateColumns:`${left.width}px minmax(0,1fr) ${right.width}px` }}>
       <div style={{ display:'contents' }}
         onFocusCapture={() => useEditor.getState().beginEdit()}
-        onBlurCapture={event => {
-          const next = event.relatedTarget as Node | null
-          if (!next || !event.currentTarget.contains(next)) useEditor.getState().endEdit()
-        }}
+        onBlurCapture={() => useEditor.getState().endEdit()}
       >
         <HierarchyPanel addEntries={addEntries} onImport={openModels} showPlayer={showPlayer} onTogglePlayer={() => setShowPlayer(v => !v)} onFrameSelection={() => view("frame")}/>
       </div>
