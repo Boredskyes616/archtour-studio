@@ -291,7 +291,7 @@ interface ViewportProps {
   onRendererReady: (renderer: THREE.WebGLRenderer) => void
   onReady: (api: ViewportApi) => void
 }
-function SceneContents({tool,snap,drawMode,culling,showGrid,showAxes,playerStart,spawn,showPlayer,cameraMode,setCameraMode,setPlayerStart,onReady}: ViewportProps) {
+function SceneContents({tool,snap,drawMode,culling,showGrid,showAxes,playerStart,spawn,showPlayer,cameraMode,setPlayerStart,onReady}: ViewportProps) {
   const items = useEditor(s => s.items), lights = useEditor(s => s.lights)
   const colliderEntries = collectColliderEntries(items)
   const selection = useEditor(s => s.selection)
