@@ -3,6 +3,7 @@ import * as THREE from 'three'
 import { Axis3d, Box, Camera, Download, FileUp, Focus, FolderOpen, Grid3x3, Keyboard, Layers, Lightbulb, Magnet, MapPin, MousePointer2, Move3d, PanelLeft, Play, Plus, Redo2, Rotate3d, Save, Scaling, Settings2, Sun, Undo2 } from 'lucide-react'
 import SceneViewport, { type CameraView, type Tool, type ViewportApi } from './SceneViewport'
 import HierarchyPanel from './components/HierarchyPanel'
+import { usePlayerSpawn } from './usePlayerSpawn'
 import Inspector, { DRAW_MODES, LIGHT_KINDS } from './components/Inspector'
 import { PreviewDialog, ShortcutsDialog } from './components/Dialogs'
 import { IconButton } from './ui/controls'
@@ -28,6 +29,7 @@ export default function App() {
   const [snap,setSnap] = useState(true)
   const [showGrid,setShowGrid] = useState(true)
   const [showAxes,setShowAxes] = useState(false)
+  const [showPlayer,setShowPlayer] = useState(true)
   const [status,setStatus] = useState('Ready')
   const [busy,setBusy] = useState(false)
   const [playerStart,setPlayerStart] = useState<PlayerStart>(DEFAULT_PLAYER_START)
@@ -37,6 +39,7 @@ export default function App() {
   const [previewHtml,setPreviewHtml] = useState<string | null>(null)
   const [previewRun,setPreviewRun] = useState(0)
   const [showShortcuts,setShowShortcuts] = useState(false)
+  const spawn = usePlayerSpawn(playerStart)
   const viewport = useRef<ViewportApi | null>(null)
   const onViewportReady = useCallback((api: ViewportApi) => { viewport.current = api }, [])
   const left = usePanelWidth('archtour:left', 240, 200, 420, 1)
@@ -191,11 +194,11 @@ export default function App() {
     </header>
 
     <div className="workspace" style={{ gridTemplateColumns:`${left.width}px minmax(0,1fr) ${right.width}px` }}>
-      <HierarchyPanel addEntries={addEntries} onImport={openModels}/>
+      <HierarchyPanel addEntries={addEntries} onImport={openModels} showPlayer={showPlayer} onTogglePlayer={() => setShowPlayer(v => !v)}/>
       <section className="stage" aria-label="3D viewport"
         onDragOver={e => { if (e.dataTransfer.types.includes('Files')) e.preventDefault() }}
         onDrop={e => { e.preventDefault(); const files = e.dataTransfer.files; if (files.length && Array.from(files).every(f => /\.(glb|gltf)$/i.test(f.name))) void importModels(files) }}>
-        <SceneViewport tool={tool} snap={snap} drawMode={drawMode} culling={culling} showGrid={showGrid} showAxes={showAxes} playerStart={playerStart} onRendererReady={setRenderer} onReady={onViewportReady}/>
+        <SceneViewport tool={tool} snap={snap} drawMode={drawMode} culling={culling} showGrid={showGrid} showAxes={showAxes} playerStart={playerStart} spawn={spawn} showPlayer={showPlayer} onRendererReady={setRenderer} onReady={onViewportReady}/>
         <div className="dock" role="toolbar" aria-label="Viewport tools">
           <Menu label="Add to scene" entries={addEntries}><Plus size={16}/></Menu>
           <span className="sep"/>
@@ -208,7 +211,7 @@ export default function App() {
         <div className="status" role="status" aria-live="polite"><span className={busy ? 'pulse' : ''}>{status}</span></div>
         <div className="counts">{itemCount} {itemCount===1?'model':'models'} · {lightCount} {lightCount===1?'light':'lights'}{selectionType === 'object' && ' · Double-click to select a mesh'}</div>
       </section>
-      <Inspector playerStart={playerStart} setPlayerStart={setPlayerStart} drawMode={drawMode} setDrawMode={setDrawMode} culling={culling} setCulling={setCulling}
+      <Inspector spawn={spawn} playerStart={playerStart} setPlayerStart={setPlayerStart} drawMode={drawMode} setDrawMode={setDrawMode} culling={culling} setCulling={setCulling}
         onImportEnvironment={() => hdriInput.current?.click()}
         onUseViewAsStart={() => { const current = viewport.current?.currentView(); if (current) { setPlayerStart(current); setStatus('Player start set from view') } }}
         onLookThroughStart={() => view('spawn')}

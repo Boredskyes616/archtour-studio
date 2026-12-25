@@ -24,7 +24,7 @@ function TreeRow({ depth, icon, name, selected, hidden, expandable, expanded, on
   </div>
 }
 
-export default function HierarchyPanel({ addEntries, onImport }: { addEntries: MenuEntry[]; onImport: () => void }) {
+export default function HierarchyPanel({ addEntries, onImport, showPlayer, onTogglePlayer }: { addEntries: MenuEntry[]; onImport: () => void; showPlayer: boolean; onTogglePlayer: () => void }) {
   const items = useEditor(s => s.items), lights = useEditor(s => s.lights), selection = useEditor(s => s.selection)
   const select = useEditor(s => s.select), toggleVisibility = useEditor(s => s.toggleVisibility), toggleNodeVisibility = useEditor(s => s.toggleNodeVisibility)
   useEditor(s => s.revision)
@@ -97,7 +97,7 @@ export default function HierarchyPanel({ addEntries, onImport }: { addEntries: M
     </div>
     <div className="tree" role="tree">
       {shows('Scene settings') && <TreeRow depth={0} name="Scene settings" icon={<Globe size={13}/>} selected={!selection} onSelect={() => select(null)}/>}
-      {shows('Player start') && <TreeRow depth={0} name="Player start" icon={<UserRound size={13}/>} selected={selection?.type === 'spawn'} onSelect={() => select({ type: 'spawn' })}/>}
+      {shows('Player start') && <TreeRow depth={0} name="Player start" icon={<UserRound size={13}/>} selected={selection?.type === 'spawn'} onSelect={() => select({ type: 'spawn' })} visible={showPlayer} onVisibility={onTogglePlayer}/>}
       {shownLights.map(light => <TreeRow key={light.id} depth={0} name={light.name} icon={light.kind === 'directional' ? <Sun size={13}/> : <Lightbulb size={13}/>} selected={selection?.type === 'light' && selection.id === light.id} onSelect={() => select({ type: 'light', id: light.id })}/>)}
       {shownItems.length > 0 && <div className="tree-divider"/>}
       {shownItems.map(item => {
