@@ -194,7 +194,7 @@ export default function App() {
     </header>
 
     <div className="workspace" style={{ gridTemplateColumns:`${left.width}px minmax(0,1fr) ${right.width}px` }}>
-      <HierarchyPanel addEntries={addEntries} onImport={openModels} showPlayer={showPlayer} onTogglePlayer={() => setShowPlayer(v => !v)}/>
+      <HierarchyPanel addEntries={addEntries} onImport={openModels} showPlayer={showPlayer} onTogglePlayer={() => setShowPlayer(v => !v)} onFrameSelection={() => view("frame")}/>
       <section className="stage" aria-label="3D viewport"
         onDragOver={e => { if (e.dataTransfer.types.includes('Files')) e.preventDefault() }}
         onDrop={e => { e.preventDefault(); const files = e.dataTransfer.files; if (files.length && Array.from(files).every(f => /\.(glb|gltf)$/i.test(f.name))) void importModels(files) }}>

@@ -165,3 +165,35 @@ input[type=range]::-moz-range-thumb { width: 10px; height: 10px; border: 0; bord
   .top-group.center { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+
+
+/* Hierarchy object management */
+.tree-rename { padding-right: 8px; }
+.tree-rename input {
+  min-width: 0; width: 100%; height: 25px; padding: 0 7px;
+  border: 1px solid var(--accent); border-radius: var(--r-sm);
+  outline: 0; background: var(--field); color: var(--text);
+  font: inherit; font-size: var(--text-sm);
+}
+.hierarchy-context-menu {
+  position: fixed; z-index: 1000; min-width: 198px; padding: 4px;
+  border: 1px solid var(--line); border-radius: var(--r-lg);
+  background: var(--raised); box-shadow: var(--shadow-float);
+  color: var(--text);
+}
+.hierarchy-context-menu button {
+  width: 100%; min-height: 30px; display: flex; align-items: center; gap: 9px;
+  padding: 0 9px; border: 0; border-radius: var(--r-sm);
+  background: transparent; color: inherit; text-align: left;
+  font: inherit; font-size: var(--text-sm); cursor: pointer;
+}
+.hierarchy-context-menu button > span { width: 14px; display: grid; place-items: center; color: var(--muted); }
+.hierarchy-context-menu button:hover, .hierarchy-context-menu button:focus-visible {
+  background: var(--active); outline: 0;
+}
+.hierarchy-context-menu button.danger { color: #f18b83; }
+.hierarchy-context-menu button.danger > span { color: inherit; }
+
+.tree-row.drag-over { background: color-mix(in srgb, var(--accent) 18%, transparent); box-shadow: inset 0 0 0 1px var(--accent); }
+.tree-row[draggable=true] { cursor: grab; }
+.tree-row[draggable=true]:active { cursor: grabbing; }
