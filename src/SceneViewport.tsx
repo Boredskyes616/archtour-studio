@@ -1,5 +1,5 @@
-import { Canvas, type ThreeEvent } from '@react-three/fiber'
-import { Environment, Grid, OrbitControls, TransformControls } from '@react-three/drei'
+import { Canvas, type ThreeEvent, useThree } from '@react-three/fiber'
+import { Grid, OrbitControls, TransformControls } from '@react-three/drei'
 import { Suspense, useEffect, useMemo } from 'react'
 import * as THREE from 'three'
 import { useEditor } from './store'
@@ -13,6 +13,40 @@ function LightObject({ light }: { light: LightRecord }) {
   if (light.kind === 'spot') return <spotLight color={light.color} intensity={light.intensity} position={light.position} angle={light.angle ?? Math.PI/6} distance={light.distance ?? 0} castShadow={light.castShadow}/>
   return <pointLight color={light.color} intensity={light.intensity * .35} position={light.position}/>
 }
+function EnvironmentSetup() {
+  const gl = useThree(state => state.gl)
+  const scene = useThree(state => state.scene)
+  const environment = useEditor(state => state.environment)
+  useEffect(() => {
+    const source = environment.texture
+    if (!source) {
+      scene.environment = null
+      scene.background = new THREE.Color('#202329')
+      return
+    }
+    let target: THREE.WebGLRenderTarget | undefined
+    const generator = new THREE.PMREMGenerator(gl)
+    generator.compileEquirectangularShader()
+    try {
+      target = generator.fromEquirectangular(source)
+      scene.environment = target.texture
+      scene.background = environment.backgroundVisible ? source : new THREE.Color('#202329')
+      scene.environmentIntensity = environment.intensity
+      scene.backgroundIntensity = 1
+      scene.environmentRotation.set(0, THREE.MathUtils.degToRad(environment.rotation), 0)
+      scene.backgroundRotation.set(0, THREE.MathUtils.degToRad(environment.rotation), 0)
+    } catch (error) {
+      console.error('Environment processing failed:', error)
+      scene.environment = null
+      scene.background = new THREE.Color('#202329')
+    }
+    return () => {
+      target?.dispose()
+      generator.dispose()
+    }
+  }, [gl, scene, environment.texture, environment.backgroundVisible, environment.intensity, environment.rotation])
+  return null
+}
 function ImportedObject({ item }: { item: SceneItem }) {
   const selected = useEditor(s => s.selectedId === item.id)
   const select = useEditor(s => s.select)
@@ -20,25 +54,26 @@ function ImportedObject({ item }: { item: SceneItem }) {
 }
 function SelectionBounds({ object }: { object: THREE.Object3D }) {
   const box = useMemo(() => new THREE.Box3().setFromObject(object), [object])
-  const helper = useMemo(() => new THREE.Box3Helper(box, '#ff9d42'), [box])
+  const helper = useMemo(() => new THREE.Box3Helper(box, '#d5a46b'), [box])
   useEffect(() => () => { helper.geometry.dispose(); (helper.material as THREE.Material).dispose() }, [helper])
   return <primitive object={helper}/>
 }
 function SceneContents() {
   const items = useEditor(s => s.items), lights = useEditor(s => s.lights)
-  const environment = useEditor(s => s.environment), selectedId = useEditor(s => s.selectedId)
+  const selectedId = useEditor(s => s.selectedId)
   const selected = items.find(item => item.id === selectedId)
+  const beginTransform = useEditor(s => s.beginTransform), endTransform = useEditor(s => s.endTransform)
   return <>
     <color attach="background" args={['#202329']}/>
+    <EnvironmentSetup/>
     <Grid infiniteGrid cellSize={1} sectionSize={5} fadeDistance={45} sectionColor="#59616d" cellColor="#343a43"/>
-    <Suspense fallback={null}>{environment.texture ? <primitive object={environment.texture} attach="scene.environment"/> : <Environment preset="city"/>}</Suspense>
-    {lights.map(light => <LightObject key={light.id} light={light}/>)}
+    <Suspense fallback={null}>{lights.map(light => <LightObject key={light.id} light={light}/>)}</Suspense>
     <mesh rotation={[-Math.PI/2,0,0]} position={[0,-.015,0]} receiveShadow><planeGeometry args={[500,500]}/><meshStandardMaterial color="#282c32" roughness={.9}/></mesh>
     {items.map(item => <ImportedObject key={item.id} item={item}/>)}
-    {selected && <TransformControls object={selected.object} mode="translate"/>}
+    {selected && <TransformControls object={selected.object} mode="translate" onMouseDown={beginTransform} onMouseUp={endTransform}/>}
     <OrbitControls makeDefault/>
   </>
 }
 export default function SceneViewport() {
-  return <div className="viewport"><Canvas shadows camera={{position:[8,6,10],fov:45}} gl={{antialias:true,powerPreference:'high-performance'}}><SceneContents/></Canvas><div className="viewport-hint">Orbit: drag · Pan: right-drag · Zoom: scroll</div></div>
+  return <div className="viewport"><Canvas shadows camera={{position:[8,6,10],fov:45}} gl={{antialias:true,powerPreference:'high-performance'}}><SceneContents/></Canvas><div className="viewport-hint">Drag to orbit <span>·</span> Right-drag to pan <span>·</span> Scroll to zoom</div></div>
 }
