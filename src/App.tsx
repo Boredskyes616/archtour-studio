@@ -10,7 +10,7 @@ import { IconButton } from './ui/controls'
 import Menu, { type MenuEntry } from './ui/Menu'
 import Tooltips from './ui/Tooltips'
 import { usePanelWidth } from './ui/usePanelWidth'
-import { DEFAULT_CULLING, DEFAULT_PROJECT_NAME, buildTourHtml, exportTourZip, importEnvironmentFile, importModel, openProjectArchive, saveProjectArchive, type Culling, type DrawMode, type SceneData } from './projectIO'
+import { DEFAULT_CAMERA_ROLES, DEFAULT_CULLING, DEFAULT_PROJECT_NAME, buildTourHtml, exportTourZip, importEnvironmentFile, importModel, openProjectArchive, saveProjectArchive, type Culling, type DrawMode, type SceneData } from './projectIO'
 import { useEditor } from './store'
 import type { LightKind, SceneItem } from './types'
 
@@ -218,7 +218,7 @@ export default function App() {
       </section>
       <Inspector spawn={spawn} playerStart={playerStart} setPlayerStart={setPlayerStart} drawMode={drawMode} setDrawMode={setDrawMode} culling={culling} setCulling={setCulling}
         onImportEnvironment={() => hdriInput.current?.click()}
-        onUseViewAsStart={() => { const current = viewport.current?.currentView(); if (current) { setPlayerStart(v => ({...v,position:current.position,target:current.target})); setStatus('Camera start set from view') } }}
+        onUseViewAsStart={() => { const current = viewport.current?.currentView(); if (current) { setPlayerStart(v => { const roles=v.cameraRoles ?? DEFAULT_CAMERA_ROLES; const cameras=v.cameras ?? {cameraA:{position:v.position,target:v.target,fov:45},cameraB:{position:[8,6,10] as [number,number,number],target:[0,1,0] as [number,number,number],fov:45}}; const key=roles.thirdPerson==='camera-a'?'cameraA':'cameraB'; return {...v,position:current.position,target:current.target,cameras:{...cameras,[key]:{...cameras[key],position:current.position,target:current.target}}} }); setStatus('Orbit camera updated from view') } }}
         onLookThroughStart={() => view('spawn')}
         onCreateHotspot={createHotspot}/>
       <div className="resizer" style={{ left:left.width }} aria-label="Resize objects panel" {...left.handle}/>
