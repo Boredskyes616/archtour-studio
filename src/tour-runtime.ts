@@ -52,8 +52,20 @@ const controls=new OrbitControls(camera,renderer.domElement)
 controls.enableDamping=true
 controls.dampingFactor=.06
 controls.target.fromArray(data.playerStart?.target ?? [0,1,0])
-firstPersonCamera.position.fromArray(data.playerStart?.position ?? [8,6,10])
-firstPersonCamera.lookAt(new THREE.Vector3(...(data.playerStart?.target ?? [0,1,0])))
+const playerCameraAnchor=new THREE.Group()
+playerCameraAnchor.name='Player camera anchor'
+scene.add(playerCameraAnchor)
+playerCameraAnchor.add(firstPersonCamera)
+const initialCameraPosition=data.playerStart?.position ?? [8,6,10]
+const initialCameraTarget=data.playerStart?.target ?? [0,1,0]
+const initialLook=new THREE.Vector3(...initialCameraTarget).sub(new THREE.Vector3(...initialCameraPosition))
+const initialYaw=Math.atan2(-initialLook.x,-initialLook.z)
+const initialPitch=Math.atan2(initialLook.y,Math.hypot(initialLook.x,initialLook.z))
+playerCameraAnchor.position.set(initialCameraPosition[0],initialCameraPosition[1]-PLAYER.eyeHeight,initialCameraPosition[2])
+playerCameraAnchor.rotation.order='YXZ'
+playerCameraAnchor.rotation.set(initialPitch,initialYaw,0)
+firstPersonCamera.position.set(0,PLAYER.eyeHeight,0)
+firstPersonCamera.rotation.set(0,0,0)
 let activeCamera:THREE.PerspectiveCamera=thirdPersonCamera
 RectAreaLightUniformsLib.init()
 for(const light of data.lights||[]){
@@ -117,10 +129,11 @@ async function startWalking(colliders:ColliderEntry[]){
   // In walking mode the camera is owned by the physics character, not by the
   // editor's free camera position. Keep only the saved look direction; carrying
   // the editor camera's positional offset makes the visitor appear to fly away.
-  firstPersonCamera.position.copy(eyePosition)
+  playerCameraAnchor.position.copy(new THREE.Vector3(...spawn.feet))
   const look=new THREE.Vector3(...target).sub(new THREE.Vector3(...cameraStart))
   if(look.lengthSq()>1e-6){yaw=Math.atan2(-look.x,-look.z);pitch=Math.atan2(look.y,Math.hypot(look.x,look.z))}
   controls.enabled=false
+  playerCameraAnchor.rotation.order='YXZ';playerCameraAnchor.rotation.set(pitch,yaw,0)
   firstPersonCamera.rotation.order='YXZ';firstPersonCamera.fov=PLAYER.fieldOfView;firstPersonCamera.updateProjectionMatrix()
   activeCamera=firstPersonCamera
   canvas!.dataset.mode='walk';canvas!.style.touchAction='none'
@@ -151,9 +164,8 @@ function walk(delta:number){
     if(currentFeet.y<previousFeet.y&&currentFeet.y<-500){player.respawn();currentFeet.fromArray(player.feet());previousFeet.copy(currentFeet)}
     accumulator-=PLAYER.fixedStep
   }
-  firstPersonCamera.position.lerpVectors(previousFeet,currentFeet,accumulator/PLAYER.fixedStep)
-  firstPersonCamera.position.y+=PLAYER.eyeHeight
-  firstPersonCamera.rotation.set(pitch,yaw,0)
+  playerCameraAnchor.position.lerpVectors(previousFeet,currentFeet,accumulator/PLAYER.fixedStep)
+  playerCameraAnchor.rotation.set(pitch,yaw,0)
   canvas!.dataset.player=[...currentFeet.toArray().map(n=>n.toFixed(3)),player.grounded?1:0].join(',')
 }
 // The editor draw mode selected at export time, carried into the tour.
