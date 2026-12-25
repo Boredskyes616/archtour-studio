@@ -10,6 +10,9 @@ const KTX2_PATH = 'https://cdn.jsdelivr.net/npm/three@0.182.0/examples/jsm/libs/
 export function createGLTFLoader(renderer: THREE.WebGLRenderer) {
   const loader = new GLTFLoader()
   loader.setMeshoptDecoder(MeshoptDecoder)
+  // GLTFLoader awaits this promise for EXT_meshopt_compression; explicitly warm it
+  // before parsing large compressed assets to avoid decoder startup races.
+  void MeshoptDecoder.ready
   const draco = new DRACOLoader()
   draco.setDecoderPath(DRACO_PATH)
   draco.setWorkerLimit(Math.max(1, Math.min(4, navigator.hardwareConcurrency || 2)))
