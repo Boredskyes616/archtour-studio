@@ -12,7 +12,7 @@ let ready: Promise<void> | null = null
 
 /** Where the visitor will stand, computed with the same physics code as the tour. */
 export function usePlayerSpawn(playerStart: PlayerStart): EditorSpawn | null {
-  const items = useEditor(s => s.items), revision = useEditor(s => s.revision)
+  const items = useEditor(s => s.items), revision = useEditor(s => s.physicsRevision)
   const [spawn, setSpawn] = useState<EditorSpawn | null>(null)
   useEffect(() => {
     let cancelled = false

@@ -54,14 +54,28 @@ export function colliderShape(root: THREE.Object3D, kind: ColliderKind): Collide
     if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox()
     bounds.union(part.copy(mesh.geometry.boundingBox!).applyMatrix4(local.multiplyMatrices(inverse, mesh.matrixWorld)))
     if (!wantsVertices) return
-    const offset = vertices.length / 3
+    const vertexMap = new Int32Array(position.count)
+    vertexMap.fill(-1)
     for (let i = 0; i < position.count; i++) {
       point.fromBufferAttribute(position, i).applyMatrix4(mesh.matrixWorld)
+      if (!Number.isFinite(point.x) || !Number.isFinite(point.y) || !Number.isFinite(point.z)) continue
+      vertexMap[i] = vertices.length / 3
       vertices.push(point.x, point.y, point.z)
     }
     const index = mesh.geometry.index
     const count = index ? index.count : position.count
-    for (let i = 0; i + 2 < count; i += 3) for (let k = 0; k < 3; k++) indices.push(offset + (index ? index.getX(i + k) : i + k))
+    for (let i = 0; i + 2 < count; i += 3) {
+      const a = vertexMap[index ? index.getX(i) : i]
+      const b = vertexMap[index ? index.getX(i + 1) : i + 1]
+      const c = vertexMap[index ? index.getX(i + 2) : i + 2]
+      if (a < 0 || b < 0 || c < 0 || a === b || b === c || a === c) continue
+      const ax = vertices[a * 3], ay = vertices[a * 3 + 1], az = vertices[a * 3 + 2]
+      const abx = vertices[b * 3] - ax, aby = vertices[b * 3 + 1] - ay, abz = vertices[b * 3 + 2] - az
+      const acx = vertices[c * 3] - ax, acy = vertices[c * 3 + 1] - ay, acz = vertices[c * 3 + 2] - az
+      const cx = aby * acz - abz * acy, cy = abz * acx - abx * acz, cz = abx * acy - aby * acx
+      if (cx * cx + cy * cy + cz * cz < 1e-16) continue
+      indices.push(a, b, c)
+    }
   })
   if (bounds.isEmpty()) return null
   if (kind === 'trimesh') return indices.length ? { type: 'trimesh', vertices: new Float32Array(vertices), indices: new Uint32Array(indices) } : null
@@ -98,13 +112,21 @@ export function buildWorld(entries: ColliderEntry[]) {
   const world = new RAPIER.World({ x: 0, y: -PLAYER.gravity, z: 0 })
   world.timestep = PLAYER.fixedStep
   let count = 0
-  for (const { root, kind } of entries) {
-    const shape = colliderShape(root, kind)
-    const desc = shape && describe(shape)
-    if (desc) { world.createCollider(desc); count++ }
+  const errors: string[] = []
+  for (const { root, kind, itemId } of entries) {
+    try {
+      const shape = colliderShape(root, kind)
+      const desc = shape && describe(shape)
+      if (desc) { world.createCollider(desc); count++ }
+      else errors.push(`Collider "${root.name || itemId || 'unnamed'}" has no valid collision geometry.`)
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : String(error)
+      errors.push(`Collider "${root.name || itemId || 'unnamed'}": ${detail}`)
+    }
   }
+  if (errors.length) console.warn('[ArchTour physics] Some colliders could not be built:', errors)
   world.step() // make the colliders visible to scene queries
-  return { world, count }
+  return { world, count, errors }
 }
 
 export type SpawnStatus = 'walk' | 'no-colliders' | 'no-floor' | 'blocked'

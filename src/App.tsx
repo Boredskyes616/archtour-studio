@@ -10,7 +10,7 @@ import { IconButton } from './ui/controls'
 import Menu, { type MenuEntry } from './ui/Menu'
 import Tooltips from './ui/Tooltips'
 import { usePanelWidth } from './ui/usePanelWidth'
-import { DEFAULT_CAMERA_ROLES, DEFAULT_CULLING, DEFAULT_PROJECT_NAME, buildTourHtml, exportTourZip, importEnvironmentFile, importModel, clearProjectFileHandle, openProjectArchive, pickProjectFile, persistProjectFileHandle, restoreProjectFileHandle, saveProjectArchive, type Culling, type DrawMode, type ProjectFileHandle, type SceneData } from './projectIO'
+import { DEFAULT_CAMERA_ROLES, DEFAULT_PROJECT_NAME, buildTourHtml, exportTourZip, importEnvironmentFile, importModel, clearProjectFileHandle, openProjectArchive, pickProjectFile, persistProjectFileHandle, restoreProjectFileHandle, saveProjectArchive, type ProjectFileHandle, type SceneData } from './projectIO'
 import { useEditor } from './store'
 import type { LightKind, SceneItem } from './types'
 
@@ -25,7 +25,7 @@ export default function App() {
   const canUndo = useEditor(s => s.canUndo), canRedo = useEditor(s => s.canRedo)
   const itemCount = useEditor(s => s.items.length), lightCount = useEditor(s => s.lights.length)
   const selectionType = useEditor(s => s.selection?.type)
-  const [projectName,setProjectName] = useState(DEFAULT_PROJECT_NAME)
+  const projectName = useEditor(s => s.projectName), setProjectName = useEditor(s => s.setProjectName)
   const [tool,setTool] = useState<Tool>('translate')
   const [snap,setSnap] = useState(true)
   const [showGrid,setShowGrid] = useState(true)
@@ -36,8 +36,8 @@ export default function App() {
   const [busy,setBusy] = useState(false)
   const playerStart = useEditor(s => s.playerStart)
   const setPlayerStart = useEditor(s => s.setPlayerStart)
-  const [drawMode,setDrawMode] = useState<DrawMode>('shaded')
-  const [culling,setCulling] = useState<Culling>(DEFAULT_CULLING)
+  const drawMode = useEditor(s => s.drawMode), setDrawMode = useEditor(s => s.setDrawMode)
+  const culling = useEditor(s => s.culling), setCulling = useEditor(s => s.setCulling)
   const [renderer,setRenderer] = useState<THREE.WebGLRenderer | null>(null)
   const [previewHtml,setPreviewHtml] = useState<string | null>(null)
   const [previewRun,setPreviewRun] = useState(0)
@@ -89,8 +89,7 @@ export default function App() {
       projectFileHandle.current = handle ?? null
       if (handle) await persistProjectFileHandle(handle)
       else await clearProjectFileHandle()
-      useEditor.getState().replaceProject(project.items, project.lights, project.environment, project.hotspots, project.playerStart)
-      setProjectName(project.name); setDrawMode(project.drawMode); setCulling(project.culling)
+      useEditor.getState().replaceProject(project.items, project.lights, project.environment, project.hotspots, project.playerStart, project.name, project.drawMode, project.culling)
       return `Opened ${file.name}`
     })
     if (projectInput.current) projectInput.current.value = ''
@@ -146,15 +145,16 @@ export default function App() {
     const mod = event.ctrlKey || event.metaKey
     // Keep the browser's own save/open dialogs from appearing, even inside a field.
     if (mod && (key === 's' || key === 'o')) { event.preventDefault(); if (!busy) key === 's' ? void saveProject(event.shiftKey) : openProjectDialog(); return }
+    const { undo, redo, select, endEdit } = useEditor.getState()
+    // Global history shortcuts take priority even while an inspector field is focused.
+    if (mod && key === 'z') { event.preventDefault(); endEdit(); event.shiftKey ? redo() : undo(); return }
+    if (mod && key === 'y') { event.preventDefault(); endEdit(); redo(); return }
     if (typing) return
     // In first-person mode these keys belong exclusively to the player controller.
     // Do not let editor tool shortcuts re-render the capsule at its saved spawn point.
     if (cameraMode === 'preview' && ['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright'].includes(key)) return
-    const { undo, redo, select } = useEditor.getState()
     if (mod) {
-      if (key === 'z' && !event.shiftKey) { event.preventDefault(); undo() }
-      else if (key === 'y' || (key === 'z' && event.shiftKey)) { event.preventDefault(); redo() }
-      else if (key === 'i') { event.preventDefault(); openModels() }
+      if (key === 'i') { event.preventDefault(); openModels() }
       return
     }
     if (event.altKey) return
@@ -206,7 +206,7 @@ export default function App() {
         <Menu label="File menu" entries={fileEntries} className="brand">
           <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden><path d="M3 17V9.5a7 7 0 0 1 14 0V17" fill="none" stroke="currentColor" strokeWidth="2.4"/><circle cx="10" cy="13.5" r="2" fill="currentColor"/></svg>
         </Menu>
-        <input className="project-name" aria-label="Project name" value={projectName} onChange={e => setProjectName(e.target.value)} onBlur={() => { if (!projectName.trim()) setProjectName(DEFAULT_PROJECT_NAME) }} onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur() }}/>
+        <input className="project-name" aria-label="Project name" value={projectName} onFocus={() => useEditor.getState().beginEdit()} onChange={e => setProjectName(e.target.value)} onBlur={() => { if (!projectName.trim()) setProjectName(DEFAULT_PROJECT_NAME); useEditor.getState().endEdit() }} onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur() }}/>
       </div>
       <div className="top-group center">
         <IconButton label="Open project" shortcut="Ctrl O" onClick={openProjectDialog}><FolderOpen size={15}/></IconButton>
@@ -224,7 +224,12 @@ export default function App() {
     </header>
 
     <div className="workspace" style={{ gridTemplateColumns:`${left.width}px minmax(0,1fr) ${right.width}px` }}>
-      <HierarchyPanel addEntries={addEntries} onImport={openModels} showPlayer={showPlayer} onTogglePlayer={() => setShowPlayer(v => !v)} onFrameSelection={() => view("frame")}/>
+      <div style={{ display:'contents' }}
+        onFocusCapture={() => useEditor.getState().beginEdit()}
+        onBlurCapture={() => useEditor.getState().endEdit()}
+      >
+        <HierarchyPanel addEntries={addEntries} onImport={openModels} showPlayer={showPlayer} onTogglePlayer={() => setShowPlayer(v => !v)} onFrameSelection={() => view("frame")}/>
+      </div>
       <section className="stage" aria-label="3D viewport"
         onDragOver={e => { if (e.dataTransfer.types.includes('Files')) e.preventDefault() }}
         onDrop={e => { e.preventDefault(); const files = e.dataTransfer.files; if (files.length && Array.from(files).every(f => /\.(glb|gltf)$/i.test(f.name))) void importModels(files) }}>
