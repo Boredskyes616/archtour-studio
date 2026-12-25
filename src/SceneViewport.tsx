@@ -66,6 +66,59 @@ function SpawnMarker({ playerStart }: { playerStart: PlayerStart }) {
     <primitive object={line}/>
   </group>
 }
+/** Editor-only camera representation with its own translate/rotate gizmo. */
+function PlayerCameraGizmo({ playerStart, tool, snap, setPlayerStart }: {
+  playerStart: PlayerStart
+  tool: Tool
+  snap: boolean
+  setPlayerStart: ViewportProps['setPlayerStart']
+}) {
+  const selected = useEditor(s => s.selection?.type === 'spawn')
+  const camera = useMemo(() => new THREE.PerspectiveCamera(45, 1, .08, 8), [])
+  const helper = useMemo(() => new THREE.CameraHelper(camera), [camera])
+  const distance = useMemo(() => Math.max(new THREE.Vector3(...playerStart.position).distanceTo(new THREE.Vector3(...playerStart.target)), .25), [playerStart.position, playerStart.target])
+
+  useEffect(() => {
+    camera.position.fromArray(playerStart.position)
+    camera.up.set(0, 1, 0)
+    camera.lookAt(new THREE.Vector3(...playerStart.target))
+    camera.updateProjectionMatrix()
+    camera.updateMatrixWorld(true)
+    helper.update()
+  }, [camera, helper, playerStart])
+
+  useEffect(() => () => {
+    helper.geometry.dispose()
+    for (const material of Array.isArray(helper.material) ? helper.material : [helper.material]) material.dispose()
+  }, [helper])
+
+  useFrame(() => { if (selected) helper.update() })
+
+  return <>
+    <primitive object={camera}/>
+    <primitive object={helper} visible={selected}/>
+    {selected && tool !== 'select' && <TransformControls
+      object={camera}
+      mode={tool === 'scale' ? 'translate' : tool}
+      size={.9}
+      translationSnap={snap ? .25 : undefined}
+      rotationSnap={snap ? Math.PI / 12 : undefined}
+      onObjectChange={() => { camera.updateMatrixWorld(true); helper.update() }}
+      onMouseUp={() => {
+        camera.updateMatrixWorld(true)
+        const position = camera.position.clone()
+        const direction = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion)
+        const target = position.clone().addScaledVector(direction, distance)
+        setPlayerStart(value => ({
+          ...value,
+          position: position.toArray().map(n => Number(n.toFixed(4))) as PlayerStart['position'],
+          target: target.toArray().map(n => Number(n.toFixed(4))) as PlayerStart['target'],
+        }))
+      }}
+    />}
+  </>
+}
+
 function EnvironmentSetup({mode}:{mode:DrawMode}) {
   const gl = useThree(state => state.gl)
   const scene = useThree(state => state.scene)
@@ -232,10 +285,11 @@ interface ViewportProps {
   playerStart: PlayerStart
   spawn: EditorSpawn | null
   showPlayer: boolean
+  setPlayerStart: (update: (value: PlayerStart) => PlayerStart) => void
   onRendererReady: (renderer: THREE.WebGLRenderer) => void
   onReady: (api: ViewportApi) => void
 }
-function SceneContents({tool,snap,drawMode,culling,showGrid,showAxes,playerStart,spawn,showPlayer,onReady}: ViewportProps) {
+function SceneContents({tool,snap,drawMode,culling,showGrid,showAxes,playerStart,spawn,showPlayer,setPlayerStart,onReady}: ViewportProps) {
   const items = useEditor(s => s.items), lights = useEditor(s => s.lights)
   const colliderEntries = collectColliderEntries(items)
   const selection = useEditor(s => s.selection)
@@ -243,6 +297,7 @@ function SceneContents({tool,snap,drawMode,culling,showGrid,showAxes,playerStart
   const item = selection?.type === 'object' ? items.find(i => i.id === selection.itemId) : undefined
   const node = item && (selection?.type === 'object' && selection.nodeId ? item.object.getObjectByProperty('uuid', selection.nodeId) : item.object)
   const {beginEdit,endEdit} = useEditor.getState()
+  const [playerCapsuleObject, setPlayerCapsuleObject] = useState<THREE.Group | null>(null)
   return <>
     <color attach="background" args={[BACKGROUND]}/>
     <EnvironmentSetup mode={drawMode}/>
@@ -252,7 +307,16 @@ function SceneContents({tool,snap,drawMode,culling,showGrid,showAxes,playerStart
     <Suspense fallback={null}>{lights.map(light => <LightObject key={light.id} light={light}/>)}</Suspense>
     {lights.map(light => <LightHandle key={light.id} light={light} tool={tool} snap={snap}/>)}
     <SpawnMarker playerStart={playerStart}/>
-    {spawn && (showPlayer || selection?.type === 'spawn') && <PlayerCapsule feet={spawn.feet}/>}
+    {spawn && (showPlayer || selection?.type === 'spawn') && <PlayerCapsule feet={spawn.feet} onObjectReady={setPlayerCapsuleObject}/>}
+    {selection?.type === 'spawn' && playerCapsuleObject && tool !== 'select' && <TransformControls
+      object={playerCapsuleObject} mode="translate" size={.9}
+      translationSnap={snap ? .25 : undefined} rotationSnap={snap ? Math.PI / 12 : undefined} scaleSnap={snap ? .1 : undefined}
+      onMouseUp={() => {
+        const feet = playerCapsuleObject.position
+        setPlayerStart(value => ({ ...value, capsulePosition: [feet.x, feet.y + PLAYER.eyeHeight, feet.z] }))
+      }}
+    />}
+    <PlayerCameraGizmo playerStart={playerStart} tool={tool} snap={snap} setPlayerStart={setPlayerStart}/>
     <mesh rotation={[-Math.PI/2,0,0]} position={[0,-.015,0]} receiveShadow><planeGeometry args={[500,500]}/><meshStandardMaterial color="#202023" roughness={.95}/></mesh>
     {items.map(i => <ImportedObject key={i.id} item={i} culling={culling}/>)}
     <Physics gravity={[0,-PLAYER.gravity,0]} debug={colliderEntries.length>0}>{colliderEntries.map((entry,index)=><ColliderBody key={`${entry.root.uuid}:${index}`} entry={entry}/>)}</Physics>
