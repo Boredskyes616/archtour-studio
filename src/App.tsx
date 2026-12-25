@@ -33,7 +33,8 @@ export default function App() {
   const [cameraMode,setCameraMode] = useState<ViewportCameraMode>('editor')
   const [status,setStatus] = useState('Ready')
   const [busy,setBusy] = useState(false)
-  const [playerStart,setPlayerStart] = useState<PlayerStart>(DEFAULT_PLAYER_START)
+  const playerStart = useEditor(s => s.playerStart)
+  const setPlayerStart = useEditor(s => s.setPlayerStart)
   const [drawMode,setDrawMode] = useState<DrawMode>('shaded')
   const [culling,setCulling] = useState<Culling>(DEFAULT_CULLING)
   const [renderer,setRenderer] = useState<THREE.WebGLRenderer | null>(null)
@@ -47,7 +48,7 @@ export default function App() {
   const right = usePanelWidth('archtour:right', 276, 248, 420, -1)
 
   const scene = (): SceneData => {
-    const { items, lights, environment, hotspots } = useEditor.getState()
+    const { items, lights, environment, hotspots, playerStart } = useEditor.getState()
     return { name:projectName, items, lights, environment, hotspots, playerStart, drawMode, culling }
   }
   async function task(pending: string, failure: string, run: () => Promise<string>) {
@@ -81,8 +82,8 @@ export default function App() {
     if (!file) return
     await task('Opening project…', 'Project could not be opened', async () => {
       const project = await openProjectArchive(file, requireRenderer())
-      useEditor.getState().replaceProject(project.items, project.lights, project.environment, project.hotspots)
-      setProjectName(project.name); setPlayerStart(project.playerStart); setDrawMode(project.drawMode); setCulling(project.culling)
+      useEditor.getState().replaceProject(project.items, project.lights, project.environment, project.hotspots, project.playerStart)
+      setProjectName(project.name); setDrawMode(project.drawMode); setCulling(project.culling)
       return `Opened ${file.name}`
     })
     if (projectInput.current) projectInput.current.value = ''
