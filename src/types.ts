@@ -15,7 +15,11 @@ export interface LightRecord {
   position: [number, number, number]; castShadow: boolean; distance?: number; angle?: number
 }
 export interface EnvironmentSettings {
-  name: string; backgroundVisible: boolean; intensity: number; rotation: number; texture?: Texture
+  name: string
+  backgroundVisible: boolean
+  intensity: number
+  rotation: number
+  texture?: Texture
 }
 export interface ProjectDocument {
   schemaVersion: 1; name: string
