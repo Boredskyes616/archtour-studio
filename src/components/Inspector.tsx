@@ -3,6 +3,8 @@ import { Box, Camera, Component, Eye, FileUp, Globe, Lightbulb, Plus, Trash2, Us
 import { useEditor } from '../store'
 import { ColorField, IconButton, NumberField, Row, Section, Select, Slider, Toggle } from '../ui/controls'
 import { nodeName } from '../visibility'
+import { SPAWN_MESSAGES } from '../physics'
+import type { EditorSpawn } from '../usePlayerSpawn'
 import MaterialInspector from './MaterialInspector'
 import { DEFAULT_PLAYER_START, type Culling, type DrawMode, type PlayerStart } from '../projectIO'
 import type { ColliderKind, LightKind, LightRecord, SceneItem, TourHotspot } from '../types'
@@ -13,6 +15,7 @@ const COLLIDERS: ReadonlyArray<readonly [ColliderKind, string]> = [['box','Box']
 const AXES = ['X','Y','Z'] as const
 
 export interface InspectorProps {
+  spawn: EditorSpawn | null
   playerStart: PlayerStart
   setPlayerStart: (update: (v: PlayerStart) => PlayerStart) => void
   drawMode: DrawMode
@@ -98,7 +101,7 @@ function LightInspector({ light }: { light: LightRecord }) {
   </>
 }
 
-function SpawnInspector({ playerStart, setPlayerStart, onUseViewAsStart, onLookThroughStart }: InspectorProps) {
+function SpawnInspector({ spawn, playerStart, setPlayerStart, onUseViewAsStart, onLookThroughStart }: InspectorProps) {
   return <>
     <Header icon={<UserRound size={14}/>} title="Player start" kind="Spawn"/>
     <Section title="Camera">
@@ -107,7 +110,7 @@ function SpawnInspector({ playerStart, setPlayerStart, onUseViewAsStart, onLookT
       <button type="button" className="btn block" onClick={onUseViewAsStart}><Camera size={13}/>Use current view</button>
       <button type="button" className="btn block" onClick={onLookThroughStart}><Eye size={13}/>Look through</button>
       <button type="button" className="btn block ghost" onClick={() => setPlayerStart(() => DEFAULT_PLAYER_START)}>Reset</button>
-      <p className="hint">Visitors begin here when the tour opens.</p>
+      <p className="hint">Position is the point above where the visitor stands. {spawn && SPAWN_MESSAGES[spawn.status]}</p>
     </Section>
   </>
 }

@@ -5,6 +5,11 @@ import { Suspense, useEffect, useMemo, useState } from 'react'
 import * as THREE from 'three'
 import { RectAreaLightUniformsLib } from 'three/addons/lights/RectAreaLightUniformsLib.js'
 import { useEditor } from './store'
+import { applyCulling } from './culling'
+import { colliderShape } from './physics'
+import { PLAYER } from './player'
+import PlayerCapsule from './components/PlayerCapsule'
+import type { EditorSpawn } from './usePlayerSpawn'
 import type { Culling, DrawMode, PlayerStart } from './projectIO'
 import type { LightRecord, SceneItem } from './types'
 RectAreaLightUniformsLib.init()
@@ -26,9 +31,9 @@ function RectAreaLightObject({light}:{light:LightRecord}) {
 function LightObject({ light }: { light: LightRecord }) {
   if (light.kind === 'ambient') return <ambientLight color={light.color} intensity={light.intensity}/>
   if (light.kind === 'hemisphere') return <hemisphereLight color={light.color} groundColor="#77716a" intensity={light.intensity}/>
-  if (light.kind === 'directional') return <directionalLight color={light.color} intensity={light.intensity} position={light.position} castShadow={light.castShadow}/>
-  if (light.kind === 'point') return <pointLight color={light.color} intensity={light.intensity} position={light.position} distance={light.distance ?? 0} castShadow={light.castShadow}/>
-  if (light.kind === 'spot') return <spotLight color={light.color} intensity={light.intensity} position={light.position} angle={light.angle ?? Math.PI/6} distance={light.distance ?? 0} castShadow={light.castShadow}/>
+  if (light.kind === 'directional') return <directionalLight color={light.color} intensity={light.intensity} position={light.position} castShadow={light.castShadow} shadow-bias={-.0005} shadow-normalBias={.03}/>
+  if (light.kind === 'point') return <pointLight color={light.color} intensity={light.intensity} position={light.position} distance={light.distance ?? 0} castShadow={light.castShadow} shadow-bias={-.0005} shadow-normalBias={.03}/>
+  if (light.kind === 'spot') return <spotLight color={light.color} intensity={light.intensity} position={light.position} angle={light.angle ?? Math.PI/6} distance={light.distance ?? 0} castShadow={light.castShadow} shadow-bias={-.0005} shadow-normalBias={.03}/>
   return <RectAreaLightObject light={light}/>
 }
 /** Clickable marker for a positional light, with a move gizmo when selected. */
@@ -54,7 +59,7 @@ function SpawnMarker({ playerStart }: { playerStart: PlayerStart }) {
   useEffect(() => () => { line.geometry.dispose(); (line.material as THREE.Material).dispose() }, [line])
   if (!selected) return null
   return <group>
-    <mesh position={playerStart.position}><sphereGeometry args={[.18, 16, 12]}/><meshBasicMaterial color={ACCENT} toneMapped={false}/></mesh>
+    <mesh position={playerStart.position}><sphereGeometry args={[.06, 12, 8]}/><meshBasicMaterial color={ACCENT} toneMapped={false}/></mesh>
     <mesh position={playerStart.target}><sphereGeometry args={[.08, 12, 8]}/><meshBasicMaterial color={ACCENT} toneMapped={false}/></mesh>
     <primitive object={line}/>
   </group>
@@ -103,22 +108,7 @@ function isShown(node: THREE.Object3D) {
   return true
 }
 function ImportedObject({ item, culling }: { item: SceneItem; culling: Culling }) {
-  useEffect(() => {
-    const side = culling.side === 'double' ? THREE.DoubleSide : culling.side === 'back' ? THREE.BackSide : THREE.FrontSide
-    item.object.traverse(node => {
-      const mesh = node as THREE.Mesh
-      if (!mesh.isMesh) return
-      mesh.frustumCulled = culling.frustum
-      const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material]
-      materials.forEach(material => {
-        // 'front' is the default and means "as authored", so double-sided glTF materials
-        // stay double-sided. The original is kept in userData, which survives save/open.
-        material.userData.archtourSide ??= material.side
-        material.side = culling.side === 'front' ? material.userData.archtourSide : side
-        material.depthTest = culling.depthTest; material.depthWrite = culling.depthWrite; material.needsUpdate = true
-      })
-    })
-  }, [item, culling.frustum, culling.side, culling.depthTest, culling.depthWrite])
+  useEffect(() => { applyCulling(item.object, culling) }, [item, culling.frustum, culling.side, culling.depthTest, culling.depthWrite])
   // Click selects the model; double-click drills into the mesh under the cursor.
   const pick = (e: ThreeEvent<MouseEvent>, deep: boolean) => {
     if (!isShown(e.object)) return
@@ -139,46 +129,15 @@ function SelectionBounds({ object }: { object: THREE.Object3D }) {
 function ColliderBody({item}:{item:SceneItem}) {
   const collider = item.collider
   const revision = useEditor(s => s.pendingEdit ? -1 : s.revision)
-  const geometry = useMemo(() => {
-    const root = item.object
-    root.updateWorldMatrix(true,true)
-    const inverse = new THREE.Matrix4().copy(root.matrixWorld).invert()
-    const bounds = new THREE.Box3().setFromObject(root).applyMatrix4(inverse)
-    const center = bounds.getCenter(new THREE.Vector3())
-    const size = bounds.getSize(new THREE.Vector3())
-    const scale = root.getWorldScale(new THREE.Vector3())
-    const half = size.multiplyScalar(.5).multiply(scale)
-    const localCenter = center.multiply(scale)
-    const vertices:number[] = [], indices:number[] = []
-    root.traverse(node => {
-      const mesh = node as THREE.Mesh
-      if (!mesh.isMesh || !mesh.geometry) return
-      const position = mesh.geometry.getAttribute('position')
-      if (!position) return
-      const transform = new THREE.Matrix4().copy(inverse).multiply(mesh.matrixWorld)
-      const offset = vertices.length / 3
-      const point = new THREE.Vector3()
-      for (let i=0;i<position.count;i++) {
-        point.fromBufferAttribute(position,i).applyMatrix4(transform).multiply(scale)
-        vertices.push(point.x,point.y,point.z)
-      }
-      const index = mesh.geometry.index
-      if (index) for (let i=0;i<index.count;i++) indices.push(offset+index.getX(i))
-      else for (let i=0;i<position.count;i++) indices.push(offset+i)
-    })
-    const position = root.getWorldPosition(new THREE.Vector3())
-    const quaternion = root.getWorldQuaternion(new THREE.Quaternion())
-    const euler = new THREE.Euler().setFromQuaternion(quaternion,'XYZ')
-    return {half:[Math.max(half.x,.001),Math.max(half.y,.001),Math.max(half.z,.001)] as [number,number,number],center:[localCenter.x,localCenter.y,localCenter.z] as [number,number,number],position:[position.x,position.y,position.z] as [number,number,number],rotation:[euler.x,euler.y,euler.z] as [number,number,number],vertices:new Float32Array(vertices),indices:new Uint32Array(indices)}
-  },[item.object,collider?.kind,revision])
-  if (!collider?.enabled || !item.visible) return null
-  const radius = Math.max(...geometry.half)
-  return <RigidBody key={`${collider.kind}:${revision}`} type="fixed" colliders={false} position={geometry.position} rotation={geometry.rotation}>
-    {collider.kind==='sphere' ? <BallCollider args={[radius]} position={geometry.center}/> :
-     collider.kind==='capsule' ? <CapsuleCollider args={[Math.max(0,geometry.half[1]-Math.min(geometry.half[0],geometry.half[2])),Math.min(geometry.half[0],geometry.half[2])]} position={geometry.center}/> :
-     collider.kind==='convexHull' && geometry.vertices.length>=12 ? <ConvexHullCollider args={[geometry.vertices]}/> :
-     collider.kind==='trimesh' && geometry.vertices.length>=9 && geometry.indices.length>=3 ? <TrimeshCollider args={[geometry.vertices,geometry.indices]}/> :
-     <CuboidCollider args={geometry.half} position={geometry.center}/>}
+  const shape = useMemo(() => collider?.enabled && item.visible ? colliderShape(item.object, collider.kind) : null, [item, collider, revision])
+  if (!shape) return null
+  // Debug outline of exactly what the tour collides with.
+  return <RigidBody key={`${shape.type}:${revision}`} type="fixed" colliders={false}>
+    {shape.type==='box' ? <CuboidCollider args={shape.half} position={shape.center} quaternion={shape.quaternion}/> :
+     shape.type==='sphere' ? <BallCollider args={[shape.radius]} position={shape.center}/> :
+     shape.type==='capsule' ? <CapsuleCollider args={[shape.halfHeight,shape.radius]} position={shape.center} quaternion={shape.quaternion}/> :
+     shape.type==='convexHull' ? <ConvexHullCollider args={[shape.vertices]}/> :
+     <TrimeshCollider args={[shape.vertices,shape.indices]}/>}
   </RigidBody>
 }
 
@@ -225,6 +184,8 @@ function CameraRig({ onReady, playerStart }: { onReady: (api: ViewportApi) => vo
         } else if (selection?.type === 'light') {
           const light = lights.find(l => l.id === selection.id)
           if (light) box.setFromCenterAndSize(new THREE.Vector3(...light.position), new THREE.Vector3(2,2,2))
+        } else if (selection?.type === 'spawn') {
+          box.setFromCenterAndSize(new THREE.Vector3(...playerStart.position), new THREE.Vector3(2,2,2))
         } else items.forEach(i => box.expandByObject(i.object))
         if (box.isEmpty()) return
         const center = box.getCenter(new THREE.Vector3())
@@ -245,10 +206,12 @@ interface ViewportProps {
   showGrid: boolean
   showAxes: boolean
   playerStart: PlayerStart
+  spawn: EditorSpawn | null
+  showPlayer: boolean
   onRendererReady: (renderer: THREE.WebGLRenderer) => void
   onReady: (api: ViewportApi) => void
 }
-function SceneContents({tool,snap,drawMode,culling,showGrid,showAxes,playerStart,onReady}: ViewportProps) {
+function SceneContents({tool,snap,drawMode,culling,showGrid,showAxes,playerStart,spawn,showPlayer,onReady}: ViewportProps) {
   const items = useEditor(s => s.items), lights = useEditor(s => s.lights)
   const selection = useEditor(s => s.selection)
   useEditor(s => s.revision)
@@ -264,9 +227,10 @@ function SceneContents({tool,snap,drawMode,culling,showGrid,showAxes,playerStart
     <Suspense fallback={null}>{lights.map(light => <LightObject key={light.id} light={light}/>)}</Suspense>
     {lights.map(light => <LightHandle key={light.id} light={light} tool={tool} snap={snap}/>)}
     <SpawnMarker playerStart={playerStart}/>
+    {spawn && (showPlayer || selection?.type === 'spawn') && <PlayerCapsule feet={spawn.feet}/>}
     <mesh rotation={[-Math.PI/2,0,0]} position={[0,-.015,0]} receiveShadow><planeGeometry args={[500,500]}/><meshStandardMaterial color="#202023" roughness={.95}/></mesh>
     {items.map(i => <ImportedObject key={i.id} item={i} culling={culling}/>)}
-    <Physics gravity={[0,-9.81,0]} debug={items.some(i=>i.collider?.enabled)}>{items.filter(i=>i.collider?.enabled).map(i=><ColliderBody key={i.id} item={i}/>)}</Physics>
+    <Physics gravity={[0,-PLAYER.gravity,0]} debug={items.some(i=>i.collider?.enabled)}>{items.filter(i=>i.collider?.enabled).map(i=><ColliderBody key={i.id} item={i}/>)}</Physics>
     {node && <SelectionBounds object={node}/>}
     {node && node.parent && tool !== 'select' && <TransformControls key={node.uuid} object={node} mode={tool} size={.85} translationSnap={snap?0.25:undefined} rotationSnap={snap?Math.PI/12:undefined} scaleSnap={snap?0.1:undefined} onMouseDown={beginEdit} onMouseUp={endEdit}/>}
     <OrbitControls makeDefault/>

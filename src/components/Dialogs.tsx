@@ -25,6 +25,6 @@ export function ShortcutsDialog({ onClose }: { onClose: () => void }) {
 
 export function PreviewDialog({ html, onRestart, onClose }: { html: string; onRestart: () => void; onClose: () => void }) {
   return <Dialog title="Tour preview" className="preview" onClose={onClose} actions={<IconButton label="Restart from player start" onClick={onRestart}><RotateCcw size={14}/></IconButton>}>
-    <div className="preview-stage"><iframe title="Visitor tour preview" sandbox="allow-scripts allow-popups" srcDoc={html}/></div>
+    <div className="preview-stage"><iframe title="Visitor tour preview" onLoad={e => e.currentTarget.contentWindow?.focus()} sandbox="allow-scripts allow-popups" srcDoc={html}/></div>
   </Dialog>
 }
