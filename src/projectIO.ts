@@ -113,7 +113,7 @@ export async function saveProjectArchive(scene: SceneData, renderSettings: { dra
     return { id:item.id,name:item.name,visible:item.visible,collider:item.collider,assetPath }
   }))
   const project = {
-    format:'archtour-project',schemaVersion:2,name:name.trim() || DEFAULT_PROJECT_NAME,
+    format:'archtour-project',schemaVersion:3,name:name.trim() || DEFAULT_PROJECT_NAME,
     objects,lights,hotspots,playerStart,renderSettings,
     environment:{name:environment.name,backgroundVisible:environment.backgroundVisible,intensity:environment.intensity,rotation:environment.rotation,assetPath:null as string|null}
   }
@@ -129,7 +129,7 @@ export async function openProjectArchive(file: File, renderer: THREE.WebGLRender
   const archive = unzipSync(new Uint8Array(await file.arrayBuffer()))
   if (!archive['project.json']) throw new Error('Missing project.json')
   const project = JSON.parse(strFromU8(archive['project.json']))
-  if (project.format !== 'archtour-project' || ![1,2].includes(project.schemaVersion)) throw new Error('Unsupported project format')
+  if (project.format !== 'archtour-project' || ![1,2,3].includes(project.schemaVersion)) throw new Error('Unsupported project format')
   const {loader,dispose} = createGLTFLoader(renderer)
   let items: SceneItem[]
   try { await MeshoptDecoder.ready; items = await Promise.all(project.objects.map(async (record: any) => {
@@ -164,6 +164,6 @@ export async function openProjectArchive(file: File, renderer: THREE.WebGLRender
     hotspots: (project.hotspots ?? []) as TourHotspot[],
     playerStart: (project.playerStart ?? DEFAULT_PLAYER_START) as PlayerStart,
     drawMode: (project.renderSettings?.drawMode ?? 'shaded') as DrawMode,
-    culling: (project.renderSettings?.culling ?? DEFAULT_CULLING) as Culling,
+    culling: (project.schemaVersion < 3 ? { ...(project.renderSettings?.culling ?? DEFAULT_CULLING), frustum:false, side:'double' } : (project.renderSettings?.culling ?? DEFAULT_CULLING)) as Culling,
   }
 }
