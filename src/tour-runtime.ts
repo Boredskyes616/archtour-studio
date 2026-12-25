@@ -10,13 +10,13 @@ import { applyCulling } from './culling'
 import { normalizeOpaqueBlendMaterials } from './gltf'
 import { createNormalizedDepthMaterial, updateNormalizedDepthMaterial } from './depth'
 import { buildWorld, collectColliderEntries, createPlayer, resolveSpawn, type ColliderEntry } from './physics'
-import { PLAYER } from './player'
+import { PLAYER, playerEyeHeight } from './player'
 import type { Culling, DrawMode } from './projectIO'
 import type { ColliderKind } from './types'
 
 type TourData = {
   title:string
-  playerStart?:{position:[number,number,number];target:[number,number,number];capsulePosition?:[number,number,number];cameraRoles?:{firstPerson:'camera-a'|'camera-b';thirdPerson:'camera-a'|'camera-b'};cameras?:{cameraA:{position:[number,number,number];target:[number,number,number];fov:number};cameraB:{position:[number,number,number];target:[number,number,number];fov:number}}}
+  playerStart?:{position:[number,number,number];target:[number,number,number];capsulePosition?:[number,number,number];capsuleWidth?:number;capsuleHeight?:number;cameraRoles?:{firstPerson:'camera-a'|'camera-b';thirdPerson:'camera-a'|'camera-b'};cameras?:{cameraA:{position:[number,number,number];target:[number,number,number];fov:number};cameraB:{position:[number,number,number];target:[number,number,number];fov:number}}}
   drawMode?:DrawMode
   culling?:Culling
   models:Array<{name:string;visible:boolean;collider?:ColliderKind;data:string}>
@@ -25,6 +25,7 @@ type TourData = {
   environment?:{backgroundVisible:boolean;intensity:number;rotation:number;name?:string;data?:string;extension?:string}
 }
 const data=JSON.parse(document.getElementById('tour-data')?.textContent||'{}') as TourData
+const visitorEyeHeight=playerEyeHeight({width:data.playerStart?.capsuleWidth??.64,height:data.playerStart?.capsuleHeight??1.8})
 const canvas=document.querySelector<HTMLCanvasElement>('#tour-canvas')
 const loading=document.querySelector<HTMLElement>('#tour-loading')
 const hotspotLayer=document.querySelector<HTMLElement>('#tour-hotspots')
@@ -138,8 +139,9 @@ canvas!.addEventListener('pointercancel',releaseLook)
 async function startWalking(colliders:ColliderEntry[]){
   await RAPIER.init()
   const {world,count}=buildWorld(colliders)
+  const dimensions={width:data.playerStart?.capsuleWidth??.64,height:data.playerStart?.capsuleHeight??1.8}
   const savedPosition=data.playerStart?.capsulePosition??data.playerStart?.position??[8,6,10]
-  const spawn=count?resolveSpawn(world,count,savedPosition):{status:'no-colliders' as const,feet:null}
+  const spawn=count?resolveSpawn(world,count,savedPosition,dimensions):{status:'no-colliders' as const,feet:null}
   canvas!.dataset.spawn=spawn.status
   if(!spawn.feet){
     // Do not create a gravity-driven player in an empty or invalid physics world.
@@ -152,12 +154,12 @@ async function startWalking(colliders:ColliderEntry[]){
     return false
   }
   const feet=spawn.feet
-  player=createPlayer(world,feet)
+  player=createPlayer(world,feet,dimensions)
   currentFeet.fromArray(feet);previousFeet.copy(currentFeet)
   const look=new THREE.Vector3(...initialCameraTarget).sub(new THREE.Vector3(...initialCameraPosition))
   if(look.lengthSq()>1e-6){yaw=Math.atan2(-look.x,-look.z);pitch=Math.atan2(look.y,Math.hypot(look.x,look.z))}
   controls.enabled=false
-  firstPersonCamera.position.set(feet[0],feet[1]+PLAYER.eyeHeight,feet[2])
+  firstPersonCamera.position.set(feet[0],feet[1]+visitorEyeHeight,feet[2])
   firstPersonCamera.rotation.order='YXZ';firstPersonCamera.rotation.set(pitch,yaw,0)
   firstPersonCamera.fov=PLAYER.fieldOfView;firstPersonCamera.updateProjectionMatrix()
   activeCamera=firstPersonCamera
