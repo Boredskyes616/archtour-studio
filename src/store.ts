@@ -51,6 +51,7 @@ interface EditorState {
   future: EditorSnapshot[]
   pendingEdit: EditorSnapshot | null
   revision: number
+  physicsRevision: number
   addItem: (item: SceneItem) => void
   select: (selection: Selection) => void
   replaceProject: (items: SceneItem[], lights: LightRecord[], environment: EnvironmentSettings, hotspots?: TourHotspot[], playerStart?: PlayerStart, projectName?: string, drawMode?: DrawMode, culling?: Culling) => void
@@ -222,9 +223,9 @@ export const useEditor=create<EditorState>((set)=>({
   hotspots:[],playerStart:copyPlayerStart(DEFAULT_PLAYER_START),
   projectName:DEFAULT_PROJECT_NAME,drawMode:'shaded',culling:{...DEFAULT_CULLING},
   past:[],future:[],pendingEdit:null,revision:0,canUndo:false,canRedo:false,
-  addItem:item=>set(s=>withHistory(s,{items:[...s.items,item],selection:{type:'object',itemId:item.id,nodeId:null}})),
+  addItem:item=>set(s=>({...withHistory(s,{items:[...s.items,item],selection:{type:'object',itemId:item.id,nodeId:null}}),physicsRevision:s.physicsRevision+1})),
   select:selection=>set({selection}),
-  replaceProject:(items,lights,environment,hotspots=[],playerStart=DEFAULT_PLAYER_START,projectName=DEFAULT_PROJECT_NAME,drawMode='shaded',culling=DEFAULT_CULLING)=>set({items,selection:null,lights,environment,hotspots:copyHotspots(hotspots),playerStart:copyPlayerStart(playerStart),projectName,drawMode,culling:{...culling},past:[],future:[],pendingEdit:null,canUndo:false,canRedo:false}),
+  replaceProject:(items,lights,environment,hotspots=[],playerStart=DEFAULT_PLAYER_START,projectName=DEFAULT_PROJECT_NAME,drawMode='shaded',culling=DEFAULT_CULLING)=>set(s=>({items,selection:null,lights,environment,hotspots:copyHotspots(hotspots),playerStart:copyPlayerStart(playerStart),projectName,drawMode,culling:{...culling},past:[],future:[],pendingEdit:null,revision:s.revision+1,physicsRevision:s.physicsRevision+1,canUndo:false,canRedo:false})),
   setProjectName:name=>set(s=>withHistory(s,{projectName:name})),
   setDrawMode:drawMode=>set(s=>drawMode===s.drawMode?s:withHistory(s,{drawMode})),
   setCulling:update=>set(s=>withHistory(s,{culling:update({...s.culling})})),
@@ -235,18 +236,18 @@ export const useEditor=create<EditorState>((set)=>({
   toggleVisibility:id=>set(s=>{
     const next=withHistory(s,{})
     const items=s.items.map(item=>{if(item.id!==id)return item;const visible=!item.visible;item.object.visible=visible;return {...item,visible}})
-    return {...next,items,revision:s.revision+1}
+    return {...next,items,revision:s.revision+1,physicsRevision:s.physicsRevision+1}
   }),
   toggleNodeVisibility:node=>set(s=>{
     const next=withHistory(s,{})
     setNodeHidden(node,node.visible)
-    return {...next,revision:s.revision+1}
+    return {...next,revision:s.revision+1,physicsRevision:s.physicsRevision+1}
   }),
   setNodeTransform:(node,key,axis,value)=>set(s=>{
     const next=withHistory(s,{})
     if(key==='rotation'){const angles=[node.rotation.x,node.rotation.y,node.rotation.z];angles[axis]=value*Math.PI/180;node.rotation.set(angles[0],angles[1],angles[2])}
     else node[key].setComponent(axis,value)
-    return {...next,revision:s.revision+1}
+    return {...next,revision:s.revision+1,physicsRevision:s.physicsRevision+1}
   }),
   renameObject:(itemId,nodeId,name)=>set(s=>{
     const clean=name.trim()
@@ -265,10 +266,10 @@ export const useEditor=create<EditorState>((set)=>({
     if(node===item.object){
       const items=s.items.filter(entry=>entry.id!==itemId)
       const hotspots=s.hotspots.filter(hotspot=>hotspot.objectId!==itemId)
-      return {...next,items,hotspots,selection:null,revision:s.revision+1}
+      return {...next,items,hotspots,selection:null,revision:s.revision+1,physicsRevision:s.physicsRevision+1}
     }
     node.removeFromParent()
-    return {...next,selection:null,revision:s.revision+1}
+    return {...next,selection:null,revision:s.revision+1,physicsRevision:s.physicsRevision+1}
   }),
   duplicateObject:(itemId,nodeId)=>set(s=>{
     const {item,node}=findNode(s.items,itemId,nodeId)
@@ -281,7 +282,7 @@ export const useEditor=create<EditorState>((set)=>({
       const duplicate={...item,id,name:uniqueName(item.name,s.items.map(entry=>entry.name)),object:clone,assetData:item.assetData?.slice()}
       const index=s.items.findIndex(entry=>entry.id===itemId)
       const items=[...s.items];items.splice(index+1,0,duplicate)
-      return {...next,items,selection:{type:'object',itemId:id,nodeId:null},revision:s.revision+1}
+      return {...next,items,selection:{type:'object',itemId:id,nodeId:null},revision:s.revision+1,physicsRevision:s.physicsRevision+1}
     }
     const parent=node.parent
     if(!parent)return s
@@ -290,7 +291,7 @@ export const useEditor=create<EditorState>((set)=>({
     const current=parent.children.indexOf(clone)
     parent.children.splice(current,1)
     parent.children.splice(index+1,0,clone)
-    return {...next,selection:{type:'object',itemId,nodeId:clone.uuid},revision:s.revision+1}
+    return {...next,selection:{type:'object',itemId,nodeId:clone.uuid},revision:s.revision+1,physicsRevision:s.physicsRevision+1}
   }),
   reparentObject:(itemId,nodeId,targetNodeId)=>set(s=>{
     const {item,node}=findNode(s.items,itemId,nodeId)
@@ -305,9 +306,9 @@ export const useEditor=create<EditorState>((set)=>({
     const local=target.matrixWorld.clone().invert().multiply(world)
     local.decompose(node.position,node.quaternion,node.scale)
     node.updateMatrix()
-    return {...next,selection:{type:'object',itemId,nodeId},revision:s.revision+1}
+    return {...next,selection:{type:'object',itemId,nodeId},revision:s.revision+1,physicsRevision:s.physicsRevision+1}
   }),
-  setCollider:(id,kind,enabled)=>set(s=>withHistory(s,{items:s.items.map(item=>item.id===id?{...item,collider:{enabled,kind,isStatic:true}}:item)})),
+  setCollider:(id,kind,enabled)=>set(s=>({...withHistory(s,{items:s.items.map(item=>item.id===id?{...item,collider:{enabled,kind,isStatic:true}}:item)}),physicsRevision:s.physicsRevision+1})),
   setNodeCollider:(itemId,node,kind,enabled)=>set(s=>{
     const item=s.items.find(entry=>entry.id===itemId)
     if(!item||!node||!item.object.getObjectByProperty('uuid',node.uuid))return s
@@ -330,7 +331,7 @@ export const useEditor=create<EditorState>((set)=>({
     }else if(enabled&&item.collider?.enabled){
       items=s.items.map(entry=>entry.id===itemId?{...entry,collider:{...item.collider!,enabled:false}}:entry)
     }
-    return {...next,items,revision:s.revision+1}
+    return {...next,items,revision:s.revision+1,physicsRevision:s.physicsRevision+1}
   }),
   addLight:light=>set(s=>withHistory(s,{lights:[...s.lights,light],selection:{type:'light',id:light.id}})),
   updateLight:(id,patch)=>set(s=>withHistory(s,{lights:s.lights.map(light=>light.id===id?{...light,...patch}:light)})),
@@ -338,12 +339,12 @@ export const useEditor=create<EditorState>((set)=>({
   undo:()=>set(s=>{
     if(!s.past.length)return s
     const previous=s.past[s.past.length-1],current=capture(s)
-    return {...restore(previous,s.items),selection:null,pendingEdit:null,revision:s.revision+1,past:s.past.slice(0,-1),future:[current,...s.future].slice(0,50),canUndo:s.past.length>1,canRedo:true}
+    return {...restore(previous,s.items),selection:null,pendingEdit:null,revision:s.revision+1,physicsRevision:s.physicsRevision+1,past:s.past.slice(0,-1),future:[current,...s.future].slice(0,50),canUndo:s.past.length>1,canRedo:true}
   }),
   redo:()=>set(s=>{
     if(!s.future.length)return s
     const next=s.future[0],current=capture(s)
-    return {...restore(next,s.items),selection:null,pendingEdit:null,revision:s.revision+1,past:[...s.past,current].slice(-50),future:s.future.slice(1),canUndo:true,canRedo:s.future.length>1}
+    return {...restore(next,s.items),selection:null,pendingEdit:null,revision:s.revision+1,physicsRevision:s.physicsRevision+1,past:[...s.past,current].slice(-50),future:s.future.slice(1),canUndo:true,canRedo:s.future.length>1}
   }),
   beginEdit:()=>set(s=>s.pendingEdit?s:{pendingEdit:capture(s)}),
   endEdit:()=>set(s=>{
