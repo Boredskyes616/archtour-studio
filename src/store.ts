@@ -11,6 +11,7 @@ interface NodeState {
   name: string
   parent: Object3D | null
   childIndex: number
+  collider?: { enabled: boolean; kind: import('./types').ColliderKind; isStatic: boolean }
 }
 interface EditorSnapshot {
   items: SceneItem[]
@@ -50,6 +51,7 @@ interface EditorState {
   duplicateObject: (itemId: string, nodeId: string | null) => void
   reparentObject: (itemId: string, nodeId: string, targetNodeId: string | null) => void
   setCollider: (id: string, kind: ColliderKind, enabled: boolean) => void
+  setNodeCollider: (itemId: string, node: Object3D, kind: ColliderKind, enabled: boolean) => void
   addLight: (light: LightRecord) => void
   updateLight: (id: string, patch: Partial<LightRecord>) => void
   setEnvironment: (patch: Partial<EnvironmentSettings>) => void
@@ -70,6 +72,7 @@ const readNode = (node: Object3D): NodeState => ({
   name: node.name,
   parent: node.parent,
   childIndex: node.parent ? node.parent.children.indexOf(node) : 0,
+  collider: node.userData.archtourCollider ? { ...node.userData.archtourCollider } : undefined,
 })
 const capture = (state: Pick<EditorState,'items'|'lights'|'environment'|'hotspots'>): EditorSnapshot => {
   const nodes = new Map<Object3D, NodeState>()
@@ -93,6 +96,8 @@ const restore = (snapshot: EditorSnapshot, currentItems: SceneItem[]) => {
   }
   for (const [node, saved] of snapshot.nodes) {
     node.name = saved.name
+    if (saved.collider) node.userData.archtourCollider = { ...saved.collider }
+    else delete node.userData.archtourCollider
     node.position.fromArray(saved.position)
     node.quaternion.fromArray(saved.quaternion)
     node.scale.fromArray(saved.scale)
@@ -119,7 +124,7 @@ const differs = (before: EditorSnapshot, state: EditorState) => {
   if (currentNodeCount!==before.nodes.size) return true
   for (const [node, saved] of before.nodes) {
     const now = readNode(node)
-    if (now.visible !== saved.visible || now.name!==saved.name || now.parent!==saved.parent || now.childIndex!==saved.childIndex || !sameList(now.position,saved.position) || !sameList(now.quaternion,saved.quaternion) || !sameList(now.scale,saved.scale)) return true
+    if (now.visible !== saved.visible || now.name!==saved.name || JSON.stringify(now.collider)!==JSON.stringify(saved.collider) || now.parent!==saved.parent || now.childIndex!==saved.childIndex || !sameList(now.position,saved.position) || !sameList(now.quaternion,saved.quaternion) || !sameList(now.scale,saved.scale)) return true
   }
   const env = (e: EnvironmentSettings) => JSON.stringify([e.name,e.backgroundVisible,e.intensity,e.rotation])
   return JSON.stringify(before.lights) !== JSON.stringify(state.lights)
@@ -230,6 +235,7 @@ export const useEditor=create<EditorState>((set)=>({
     return {...next,selection:{type:'object',itemId,nodeId},revision:s.revision+1}
   }),
   setCollider:(id,kind,enabled)=>set(s=>withHistory(s,{items:s.items.map(item=>item.id===id?{...item,collider:{enabled,kind,isStatic:true}}:item)})),
+  setNodeCollider:(itemId,node,kind,enabled)=>set(s=>{const item=s.items.find(entry=>entry.id===itemId);if(!item||!node)return s;const next=withHistory(s,{});node.userData.archtourCollider={enabled,kind,isStatic:true};const items=node===item.object?s.items.map(entry=>entry.id===itemId?{...entry,collider:{enabled,kind,isStatic:true}}:entry):s.items;return {...next,items,revision:s.revision+1}}),
   addLight:light=>set(s=>withHistory(s,{lights:[...s.lights,light],selection:{type:'light',id:light.id}})),
   updateLight:(id,patch)=>set(s=>withHistory(s,{lights:s.lights.map(light=>light.id===id?{...light,...patch}:light)})),
   setEnvironment:patch=>set(s=>withHistory(s,{environment:{...s.environment,...patch}})),
