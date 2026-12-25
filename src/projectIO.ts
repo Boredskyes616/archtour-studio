@@ -8,12 +8,12 @@ import { createGLTFLoader } from './gltf'
 import { applyHiddenNodes } from './visibility'
 import type { EnvironmentSettings, LightRecord, SceneItem, TourHotspot } from './types'
 
-export type PlayerStart = { position: [number,number,number]; target: [number,number,number] }
+export type PlayerStart = { position: [number,number,number]; target: [number,number,number]; capsulePosition?: [number,number,number] }
 export type DrawMode = 'shaded'|'wireframe'|'depth'|'normals'
 export type Culling = { frustum:boolean; side:'front'|'back'|'double'; depthTest:boolean; depthWrite:boolean }
 
-export const DEFAULT_PLAYER_START: PlayerStart = { position:[8,6,10], target:[0,1,0] }
-export const DEFAULT_CULLING: Culling = { frustum:true, side:'front', depthTest:true, depthWrite:true }
+export const DEFAULT_PLAYER_START: PlayerStart = { position:[8,6,10], target:[0,1,0], capsulePosition:[8,6,10] }
+export const DEFAULT_CULLING: Culling = { frustum:false, side:'double', depthTest:true, depthWrite:true }
 export const DEFAULT_PROJECT_NAME = 'Untitled Architectural Tour'
 
 export interface SceneData {
