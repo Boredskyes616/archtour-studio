@@ -21,30 +21,34 @@ function EnvironmentSetup() {
     const source = environment.texture
     if (!source) {
       scene.environment = null
-      scene.background = new THREE.Color('#202329')
       return
     }
-    let target: THREE.WebGLRenderTarget | undefined
     const generator = new THREE.PMREMGenerator(gl)
     generator.compileEquirectangularShader()
+    let target: THREE.WebGLRenderTarget | undefined
     try {
       target = generator.fromEquirectangular(source)
       scene.environment = target.texture
-      scene.background = environment.backgroundVisible ? source : new THREE.Color('#202329')
-      scene.environmentIntensity = environment.intensity
-      scene.backgroundIntensity = 1
-      scene.environmentRotation.set(0, THREE.MathUtils.degToRad(environment.rotation), 0)
-      scene.backgroundRotation.set(0, THREE.MathUtils.degToRad(environment.rotation), 0)
     } catch (error) {
       console.error('Environment processing failed:', error)
       scene.environment = null
-      scene.background = new THREE.Color('#202329')
     }
     return () => {
+      if (target && scene.environment === target.texture) scene.environment = null
       target?.dispose()
       generator.dispose()
     }
-  }, [gl, scene, environment.texture, environment.backgroundVisible, environment.intensity, environment.rotation])
+  }, [gl, scene, environment.texture])
+  useEffect(() => {
+    scene.background = environment.texture && environment.backgroundVisible
+      ? environment.texture
+      : new THREE.Color('#202329')
+    scene.environmentIntensity = environment.intensity
+    scene.backgroundIntensity = 1
+    const rotation = THREE.MathUtils.degToRad(environment.rotation)
+    scene.environmentRotation.set(0, rotation, 0)
+    scene.backgroundRotation.set(0, rotation, 0)
+  }, [scene, environment.texture, environment.backgroundVisible, environment.intensity, environment.rotation])
   return null
 }
 function ImportedObject({ item }: { item: SceneItem }) {
