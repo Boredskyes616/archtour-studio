@@ -91,7 +91,7 @@ export default function App() {
     }
     files['project.json'] = strToU8(JSON.stringify(project,null,2))
     const archive = zipSync(files,{level:6})
-    const blob = new Blob([archive],{type:'application/zip'}), url = URL.createObjectURL(blob)
+    const blob = new Blob([archive.slice().buffer as ArrayBuffer],{type:'application/zip'}), url = URL.createObjectURL(blob)
     const a = document.createElement('a'); a.href=url; a.download='archtour-project.archtour'; a.click()
     setTimeout(()=>URL.revokeObjectURL(url),1000)
     setStatus('Project archive saved')
@@ -108,7 +108,8 @@ export default function App() {
       const loaded = await Promise.all(project.objects.map(async (record: any) => {
         if (!record.assetPath || !archive[record.assetPath]) throw new Error(`Missing model asset for ${record.name}`)
         const bytes = archive[record.assetPath]
-        const gltf = await loader.parseAsync(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength), '')
+        const modelBuffer = bytes.slice().buffer as ArrayBuffer
+        const gltf = await loader.parseAsync(modelBuffer, '')
         const object = gltf.scene
         object.name = record.name
         object.position.fromArray(record.transform.position)
@@ -120,7 +121,7 @@ export default function App() {
       let nextEnvironment: any = { ...project.environment, texture:undefined, sourceData:undefined, sourceFileName:undefined }
       if (project.environment.assetPath && archive[project.environment.assetPath]) {
         const bytes = archive[project.environment.assetPath], name = project.environment.assetPath.toLowerCase()
-        const blob = new Blob([bytes])
+        const blob = new Blob([bytes.slice().buffer as ArrayBuffer])
         const url = URL.createObjectURL(blob)
         try {
           nextEnvironment.texture = name.endsWith('.exr') ? await new EXRLoader().loadAsync(url) : await new RGBELoader().loadAsync(url)
