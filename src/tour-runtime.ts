@@ -26,7 +26,8 @@ renderer.outputColorSpace=THREE.SRGBColorSpace
 renderer.toneMapping=THREE.ACESFilmicToneMapping
 const scene=new THREE.Scene()
 scene.background=new THREE.Color('#24272b')
-const camera=new THREE.PerspectiveCamera(48,window.innerWidth/window.innerHeight,.05,5000)
+const BASE_VIEWPORT={width:1920,height:1080,aspect:16/9}
+const camera=new THREE.PerspectiveCamera(48,BASE_VIEWPORT.aspect,.05,5000)
 camera.position.fromArray(data.playerStart?.position ?? [8,6,10])
 const controls=new OrbitControls(camera,renderer.domElement)
 controls.enableDamping=true
@@ -96,7 +97,7 @@ async function start(){
     if(errorPanel){errorPanel.hidden=false;errorPanel.textContent=error instanceof Error?error.message:'The tour could not be loaded.'}
   }
 }
-const resize=()=>{const width=canvas.clientWidth||window.innerWidth,height=canvas.clientHeight||window.innerHeight;camera.aspect=width/height;camera.updateProjectionMatrix();renderer.setSize(width,height,false)}
+const resize=()=>{const width=canvas.clientWidth||window.innerWidth,height=canvas.clientHeight||window.innerHeight;const scale=Math.max(width/BASE_VIEWPORT.width,height/BASE_VIEWPORT.height);const expandedWidth=width/scale,expandedHeight=height/scale;camera.aspect=expandedWidth/expandedHeight;camera.updateProjectionMatrix();renderer.setSize(width,height,false)}
 window.addEventListener('resize',resize)
 const mobilePad=document.createElement('div');mobilePad.id='tour-mobile-pad';mobilePad.innerHTML='<button data-dir="up" aria-label="Move forward">▲</button><div><button data-dir="left" aria-label="Move left">◀</button><button data-dir="down" aria-label="Move backward">▼</button><button data-dir="right" aria-label="Move right">▶</button></div>';document.body.append(mobilePad)
 const pressed=new Set<string>()
