@@ -45,7 +45,7 @@ export default function HierarchyPanel({addEntries,onImport,showPlayer,onToggleP
   const toggle=(id:string)=>setOpen(prev=>{const next=new Set(prev);next.has(id)?next.delete(id):next.add(id);return next})
   const beginRename=(target:ObjectTarget,name:string)=>{setRenaming(target);setRenameValue(name);setContext(null);requestAnimationFrame(()=>renameInput.current?.select())}
   const finishRename=(commit:boolean)=>{if(commit&&renaming)renameObject(renaming.itemId,renaming.nodeId,renameValue);setRenaming(null)}
-  const showContext=(event:React.MouseEvent,target:ObjectTarget)=>{event.preventDefault();event.stopPropagation();select({type:'object',...target});setContext({ ...target,x:Math.min(event.clientX,window.innerWidth-210),y:Math.min(event.clientY,window.innerHeight-250) })}
+  const showContext=(event:MouseEvent,target:ObjectTarget)=>{event.preventDefault();event.stopPropagation();const priorSelection=selection?.type==='object'?{itemId:selection.itemId,nodeId:selection.nodeId}:undefined;select({type:'object',...target});setContext({ ...target,priorSelection,x:Math.max(4,Math.min(event.clientX,window.innerWidth-210)),y:Math.max(4,Math.min(event.clientY,window.innerHeight-250)) })}
   const startDrag=(event:DragEvent,target:ObjectTarget)=>{if(!target.nodeId)return;event.dataTransfer.setData('application/x-archtour-node',JSON.stringify(target));event.dataTransfer.effectAllowed='move'}
   const dragOver=(event:DragEvent)=>{event.preventDefault();event.dataTransfer.dropEffect='move';event.currentTarget.classList.add('drag-over')}
   const dragLeave=(event:DragEvent)=>event.currentTarget.classList.remove('drag-over')
