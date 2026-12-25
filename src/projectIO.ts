@@ -122,7 +122,12 @@ export async function saveProjectArchive(scene: SceneData, renderSettings: { dra
     files[project.environment.assetPath] = environment.sourceData
   }
   files['project.json'] = strToU8(JSON.stringify(project,null,2))
-  downloadBlob(zipSync(files,{level:6}), 'archtour-project.archtour')
+  const fileBaseName = name.trim()
+    .replace(/[<>:"\/\\|?*\u0000-\u001f]/g, '-')
+    .replace(/[. ]+$/g, '')
+    .replace(/\s+/g, ' ')
+    .slice(0, 100) || 'architectural-tour'
+  downloadBlob(zipSync(files,{level:6}), `${fileBaseName}.archtour`)
 }
 
 export async function openProjectArchive(file: File, renderer: THREE.WebGLRenderer) {
