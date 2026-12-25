@@ -192,7 +192,12 @@ async function start(){
       const fitDistance=Math.max(size.x,size.y,size.z)*1.45
       if (!data.playerStart && !walking) { controls.target.copy(center); camera.position.set(center.x+fitDistance,center.y+fitDistance*.65,center.z+fitDistance) }
       const clipDistance=Math.max(fitDistance,camera.position.distanceTo(center))
-      camera.near=walking?.03:Math.max(.02,clipDistance/100);camera.far=Math.max(clipDistance*4,camera.position.distanceTo(center)+size.length()*1.5,100);camera.updateProjectionMatrix()
+      // Never derive the near plane from total building size. That makes close
+      // walls disappear when orbiting or walking near them, especially in large
+      // architectural scenes. Logarithmic depth buffering manages the far range.
+      camera.near=walking?.02:.01
+      camera.far=Math.max(clipDistance*4,camera.position.distanceTo(center)+size.length()*1.5,100)
+      camera.updateProjectionMatrix()
     }
   }catch(error){
     console.error(error);if(loading)loading.remove()
