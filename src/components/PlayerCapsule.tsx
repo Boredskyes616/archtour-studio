@@ -1,4 +1,4 @@
-import { useEffect, useMemo, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react'
 import * as THREE from 'three'
 import type { ThreeEvent } from '@react-three/fiber'
 import { PLAYER, capsuleHalfHeight } from '../player'
@@ -31,8 +31,20 @@ function outlinePoints() {
 }
 
 /** Editor-only. It is not part of any imported model, so it never reaches project files or tours. */
-export default function PlayerCapsule({ feet, onObjectReady, visible = true, children }: { feet: [number, number, number]; onObjectReady?: (object: THREE.Group | null) => void; visible?: boolean; children?: ReactNode }) {
+export default function PlayerCapsule({ feet, onObjectReady, visible = true, preservePosition = false, children }: { feet: [number, number, number]; onObjectReady?: (object: THREE.Group | null) => void; visible?: boolean; preservePosition?: boolean; children?: ReactNode }) {
   const selected = useEditor(s => s.selection?.type === 'spawn')
+  const groupRef = useRef<THREE.Group | null>(null)
+  const initialized = useRef(false)
+  const setGroupRef = useCallback((group: THREE.Group | null) => {
+    groupRef.current = group
+    onObjectReady?.(group)
+  }, [onObjectReady])
+  useLayoutEffect(() => {
+    const group = groupRef.current
+    if (!group || (preservePosition && initialized.current)) return
+    group.position.fromArray(feet)
+    initialized.current = true
+  }, [feet, preservePosition])
   const { body, outline, lines } = useMemo(() => {
     const body = new THREE.MeshBasicMaterial({ color: ACCENT, transparent: true, depthWrite: false, toneMapped: false })
     const lines = new THREE.LineBasicMaterial({ color: ACCENT, transparent: true, depthTest: false, toneMapped: false })
@@ -44,7 +56,7 @@ export default function PlayerCapsule({ feet, onObjectReady, visible = true, chi
   useEffect(() => () => { body.dispose(); lines.dispose(); outline.dispose() }, [body, lines, outline])
   body.opacity = selected ? .32 : .18
   lines.opacity = selected ? .9 : .45
-  return <group ref={onObjectReady} position={feet}>
+  return <group ref={setGroupRef}>
     {children}
     <mesh visible={visible} position={[0, PLAYER.height / 2, 0]} material={body} renderOrder={10}
       onClick={(e: ThreeEvent<MouseEvent>) => { if (e.delta < 4) { e.stopPropagation(); useEditor.getState().select({ type: 'spawn' }) } }}>
