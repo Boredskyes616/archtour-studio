@@ -62,7 +62,7 @@ function SelectionBounds({ object }: { object: THREE.Object3D }) {
   useEffect(() => () => { helper.geometry.dispose(); (helper.material as THREE.Material).dispose() }, [helper])
   return <primitive object={helper}/>
 }
-function SceneContents() {
+function SceneContents({mode}:{mode:'translate'|'rotate'|'scale'}) {
   const items = useEditor(s => s.items), lights = useEditor(s => s.lights)
   const selectedId = useEditor(s => s.selectedId)
   const selected = items.find(item => item.id === selectedId)
@@ -74,10 +74,10 @@ function SceneContents() {
     <Suspense fallback={null}>{lights.map(light => <LightObject key={light.id} light={light}/>)}</Suspense>
     <mesh rotation={[-Math.PI/2,0,0]} position={[0,-.015,0]} receiveShadow><planeGeometry args={[500,500]}/><meshStandardMaterial color="#282c32" roughness={.9}/></mesh>
     {items.map(item => <ImportedObject key={item.id} item={item}/>)}
-    {selected && <TransformControls object={selected.object} mode="translate" onMouseDown={beginTransform} onMouseUp={endTransform}/>}
+    {selected && <TransformControls object={selected.object} mode={mode} onMouseDown={beginTransform} onMouseUp={endTransform}/>}
     <OrbitControls makeDefault/>
   </>
 }
-export default function SceneViewport({onRendererReady}:{onRendererReady:(renderer:THREE.WebGLRenderer)=>void}) {
-  return <div className="viewport"><Canvas onCreated={({gl})=>onRendererReady(gl)} shadows camera={{position:[8,6,10],fov:45}} gl={{antialias:true,powerPreference:'high-performance'}}><SceneContents/></Canvas><div className="viewport-hint">Drag to orbit <span>·</span> Right-drag to pan <span>·</span> Scroll to zoom</div></div>
+export default function SceneViewport({onRendererReady,mode}:{onRendererReady:(renderer:THREE.WebGLRenderer)=>void;mode:'translate'|'rotate'|'scale'}) {
+  return <div className="viewport"><Canvas onCreated={({gl})=>onRendererReady(gl)} shadows camera={{position:[8,6,10],fov:45}} gl={{antialias:true,powerPreference:'high-performance'}}><SceneContents mode={mode}/></Canvas><div className="viewport-hint">Drag to orbit <span>·</span> Right-drag to pan <span>·</span> Scroll to zoom</div></div>
 }
