@@ -87,6 +87,32 @@ export default function App() {
     addLight(light)
     setStatus('Light added')
   }
+  async function exportTour() {
+    setStatus('Building standalone tour…')
+    try {
+      const runtimeResponse = await fetch('/tour-runtime.js')
+      if (!runtimeResponse.ok) throw new Error('Tour runtime bundle is missing. Deploy the latest build and retry.')
+      const runtime = await runtimeResponse.text()
+      const models = await Promise.all(items.map(async item => {
+        const exported = await new GLTFExporter().parseAsync(item.object,{binary:true,onlyVisible:false})
+        if (!(exported instanceof ArrayBuffer)) throw new Error(`Could not package ${item.name}`)
+        const bytes = new Uint8Array(exported)
+        let binary = ''
+        for (let offset=0;offset<bytes.length;offset+=0x8000) binary += String.fromCharCode(...bytes.subarray(offset,offset+0x8000))
+        return {name:item.name,visible:item.visible,data:btoa(binary)}
+      }))
+      let environmentData:string|undefined
+      if(environment.sourceData){let binary='';for(let offset=0;offset<environment.sourceData.length;offset+=0x8000)binary+=String.fromCharCode(...environment.sourceData.subarray(offset,offset+0x8000));environmentData=btoa(binary)}
+      const data = {title:'Architectural Virtual Tour',models,lights,environment:{backgroundVisible:environment.backgroundVisible,intensity:environment.intensity,rotation:environment.rotation,name:environment.name,data:environmentData,extension:environment.sourceFileName?.slice(environment.sourceFileName.lastIndexOf('.'))}}
+      const json=JSON.stringify(data).replace(/</g,'\\u003c')
+      const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Architectural Virtual Tour</title><style>*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#24272b;color:#fff;font:14px system-ui,sans-serif}#tour-canvas{display:block;width:100%;height:100%}.tour-brand{position:fixed;top:20px;left:22px;z-index:2;padding:10px 13px;background:#17191dcc;border:1px solid #ffffff20;backdrop-filter:blur(12px);font-size:12px;letter-spacing:.12em;text-transform:uppercase}.tour-brand b{color:#ff4f12}#tour-loading,#tour-error{position:fixed;inset:0;display:grid;place-items:center;background:#24272b;z-index:5;color:#fff}#tour-error{display:none;place-items:center;padding:30px;color:#ffb49b;text-align:center}#tour-error:not([hidden]){display:grid}.tour-help{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);padding:9px 13px;background:#17191dcc;border:1px solid #ffffff20;color:#d7d8d5;font-size:11px;white-space:nowrap;backdrop-filter:blur(12px)}</style></head><body><div class="tour-brand"><b>ARCH</b>TOUR / EXPERIENCE</div><div id="tour-loading">Preparing your tour…</div><div id="tour-error" hidden></div><canvas id="tour-canvas"></canvas><div class="tour-help">Drag to look around · Scroll to zoom · Right-drag to pan</div><script id="tour-data" type="application/json">${json}</script><script>${runtime}</script></body></html>`
+      const archive=zipSync({'index.html':strToU8(html)},{level:9})
+      const blob=new Blob([archive.slice().buffer as ArrayBuffer],{type:'application/zip'})
+      const url=URL.createObjectURL(blob),link=document.createElement('a')
+      link.href=url;link.download='archtour-virtual-tour.zip';link.click();setTimeout(()=>URL.revokeObjectURL(url),1500)
+      setStatus('Standalone tour ZIP exported')
+    } catch(error) { console.error(error); setStatus(error instanceof Error ? `Tour export failed · ${error.message}` : 'Tour export failed') }
+  }
   async function saveProject() {
     setStatus('Packaging project assets…')
     try {
@@ -174,7 +200,7 @@ export default function App() {
       <div className="top-actions">
         <div className="history-actions"><button className="tool-button" title="Undo (Ctrl+Z)" disabled={!canUndo} onClick={undo}><Undo2 size={15}/></button><button className="tool-button" title="Redo (Ctrl+Shift+Z)" disabled={!canRedo} onClick={redo}><Redo2 size={15}/></button></div>
         <button className="button subtle" onClick={()=>projectInput.current?.click()}><FolderOpen size={14}/> Open</button><button className="button subtle" onClick={saveProject}><Save size={14}/> Save</button>
-        <button className="button primary" onClick={()=>setStatus('Tour export is planned for a later milestone')}>Export <ArrowUpRight size={14}/></button>
+        <button className="button primary" onClick={()=>void exportTour()}>Export <ArrowUpRight size={14}/></button>
       </div>
     </header>
     <div className="workspace">
