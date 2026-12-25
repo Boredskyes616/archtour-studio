@@ -11,7 +11,7 @@ interface NodeState {
   name: string
   parent: Object3D | null
   childIndex: number
-  collider?: { enabled: boolean; kind: import('./types').ColliderKind; isStatic: boolean }
+  collider?: { enabled: boolean; kind: ColliderKind; isStatic: boolean }
 }
 interface EditorSnapshot {
   items: SceneItem[]
@@ -235,7 +235,30 @@ export const useEditor=create<EditorState>((set)=>({
     return {...next,selection:{type:'object',itemId,nodeId},revision:s.revision+1}
   }),
   setCollider:(id,kind,enabled)=>set(s=>withHistory(s,{items:s.items.map(item=>item.id===id?{...item,collider:{enabled,kind,isStatic:true}}:item)})),
-  setNodeCollider:(itemId,node,kind,enabled)=>set(s=>{const item=s.items.find(entry=>entry.id===itemId);if(!item||!node)return s;const next=withHistory(s,{});node.userData.archtourCollider={enabled,kind,isStatic:true};const items=node===item.object?s.items.map(entry=>entry.id===itemId?{...entry,collider:{enabled,kind,isStatic:true}}:entry):s.items;return {...next,items,revision:s.revision+1}}),
+  setNodeCollider:(itemId,node,kind,enabled)=>set(s=>{
+    const item=s.items.find(entry=>entry.id===itemId)
+    if(!item||!node||!item.object.getObjectByProperty('uuid',node.uuid))return s
+    const next=withHistory(s,{})
+    let items=s.items
+    if(enabled){
+      // A newly enabled child collider replaces any collider on its ancestors.
+      for(let parent=node.parent;parent;parent=parent.parent){
+        if(parent.userData.archtourCollider)parent.userData.archtourCollider={...parent.userData.archtourCollider,enabled:false}
+        if(parent===item.object)break
+      }
+      // A parent collider owns its subtree; clear child entries when enabling a parent.
+      node.traverse(child=>{
+        if(child!==node&&child.userData.archtourCollider)child.userData.archtourCollider={...child.userData.archtourCollider,enabled:false}
+      })
+    }
+    node.userData.archtourCollider={enabled,kind,isStatic:true}
+    if(node===item.object){
+      items=s.items.map(entry=>entry.id===itemId?{...entry,collider:{enabled,kind,isStatic:true}}:entry)
+    }else if(enabled&&item.collider?.enabled){
+      items=s.items.map(entry=>entry.id===itemId?{...entry,collider:{...item.collider!,enabled:false}}:entry)
+    }
+    return {...next,items,revision:s.revision+1}
+  }),
   addLight:light=>set(s=>withHistory(s,{lights:[...s.lights,light],selection:{type:'light',id:light.id}})),
   updateLight:(id,patch)=>set(s=>withHistory(s,{lights:s.lights.map(light=>light.id===id?{...light,...patch}:light)})),
   setEnvironment:patch=>set(s=>withHistory(s,{environment:{...s.environment,...patch}})),
