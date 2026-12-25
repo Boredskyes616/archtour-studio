@@ -48,7 +48,7 @@ function Vector({ label, values, step, precision, onChange }: { label: string; v
 
 function ObjectInspector({ item, node }: { item: SceneItem; node: THREE.Object3D }) {
   const isRoot = node === item.object
-  const { setNodeTransform, toggleVisibility, toggleNodeVisibility, setNodeCollider, updateHotspot, removeHotspot } = useEditor.getState()
+  const { setNodeTransform, toggleVisibility, toggleNodeVisibility, setNodeCollider } = useEditor.getState()
   const r = node.rotation, deg = 180 / Math.PI
   return <>
     <Header icon={node.children.length ? <Component size={14}/> : <Box size={14}/>} title={isRoot ? item.name : nodeName(node)} kind={isRoot ? 'Model' : node.type}/>
