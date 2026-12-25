@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode, type MouseEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode, type MouseEvent, type DragEvent } from 'react'
 import type * as THREE from 'three'
 import { Box, ChevronRight, Component, Copy, Eye, EyeOff, FileUp, Globe, Lightbulb, Plus, Search, Sun, Trash2, Pencil, CornerDownRight, UserRound, X } from 'lucide-react'
 import { useEditor } from '../store'
@@ -9,16 +9,16 @@ import Menu, { type MenuEntry } from '../ui/Menu'
 type ObjectTarget = { itemId:string; nodeId:string|null }
 type ContextState = ObjectTarget & { x:number; y:number; priorSelection?:ObjectTarget }
 
-function TreeRow({ depth, icon, name, selected, hidden, expandable, expanded, onToggle, onSelect, onVisibility, visible, onContextMenu, onRename }: {
+function TreeRow({ depth, icon, name, selected, hidden, expandable, expanded, onToggle, onSelect, onVisibility, visible, onContextMenu, onRename, draggable, onDragStart, onDragOver, onDragLeave, onDrop }: {
   depth:number; icon:ReactNode; name:string; selected:boolean; hidden?:boolean
   expandable?:boolean; expanded?:boolean; onToggle?:()=>void; onSelect:()=>void; onVisibility?:()=>void; visible?:boolean
-  onContextMenu?:(event:MouseEvent)=>void; onRename?:()=>void
+  onContextMenu?:(event:MouseEvent)=>void; onRename?:()=>void; draggable?:boolean; onDragStart?:(event:DragEvent)=>void; onDragOver?:(event:DragEvent)=>void; onDragLeave?:(event:DragEvent)=>void; onDrop?:(event:DragEvent)=>void
 }) {
   const row=useRef<HTMLDivElement>(null)
   useEffect(()=>{if(selected)row.current?.scrollIntoView({block:'nearest'})},[selected])
   return <div ref={row} role="treeitem" aria-selected={selected} aria-expanded={expandable?expanded:undefined}
     className={`tree-row ${selected?'is-selected':''} ${hidden?'is-hidden':''}`}
-    style={{paddingLeft:6+depth*12}} onContextMenu={onContextMenu}>
+    style={{paddingLeft:6+depth*12}} onContextMenu={onContextMenu} draggable={draggable} onDragStart={onDragStart} onDragOver={onDragOver} onDragLeave={onDragLeave} onDrop={onDrop}>
     {expandable
       ? <button type="button" className="chevron" aria-label={`${expanded?'Collapse':'Expand'} ${name}`} onClick={onToggle}><ChevronRight size={12} className={expanded?'rot':''}/></button>
       : <span className="chevron"/>}
@@ -46,6 +46,10 @@ export default function HierarchyPanel({addEntries,onImport,showPlayer,onToggleP
   const beginRename=(target:ObjectTarget,name:string)=>{setRenaming(target);setRenameValue(name);setContext(null);requestAnimationFrame(()=>renameInput.current?.select())}
   const finishRename=(commit:boolean)=>{if(commit&&renaming)renameObject(renaming.itemId,renaming.nodeId,renameValue);setRenaming(null)}
   const showContext=(event:React.MouseEvent,target:ObjectTarget)=>{event.preventDefault();event.stopPropagation();select({type:'object',...target});setContext({ ...target,x:Math.min(event.clientX,window.innerWidth-210),y:Math.min(event.clientY,window.innerHeight-250) })}
+  const startDrag=(event:DragEvent,target:ObjectTarget)=>{if(!target.nodeId)return;event.dataTransfer.setData('application/x-archtour-node',JSON.stringify(target));event.dataTransfer.effectAllowed='move'}
+  const dragOver=(event:DragEvent)=>{event.preventDefault();event.dataTransfer.dropEffect='move';event.currentTarget.classList.add('drag-over')}
+  const dragLeave=(event:DragEvent)=>event.currentTarget.classList.remove('drag-over')
+  const dropOn=(event:DragEvent,target:ObjectTarget)=>{event.preventDefault();event.currentTarget.classList.remove('drag-over');const raw=event.dataTransfer.getData('application/x-archtour-node');if(!raw)return;try{const source=JSON.parse(raw) as ObjectTarget;if(source.itemId===target.itemId&&source.nodeId&&source.nodeId!==target.nodeId)reparentObject(source.itemId,source.nodeId,target.nodeId)}catch{ /* Ignore malformed drag payloads. */ }}
   const getTargetNode=(target:ObjectTarget)=>{const item=items.find(entry=>entry.id===target.itemId);return item?(target.nodeId?item.object.getObjectByProperty('uuid',target.nodeId):item.object):null}
   const contextNode=context?getTargetNode(context):null
   const selectedTarget=context?.priorSelection??null
@@ -69,7 +73,7 @@ export default function HierarchyPanel({addEntries,onImport,showPlayer,onToggleP
       :<TreeRow depth={depth} name={name} icon={expandable?<Component size={13}/>:<Box size={13}/>} selected={selection?.type==='object'&&selection.itemId===itemId&&selection.nodeId===node.uuid}
         hidden={!node.visible} visible={node.visible} expandable={expandable} expanded={expanded} onToggle={()=>toggle(node.uuid)}
         onSelect={()=>select({type:'object',...target})} onVisibility={()=>toggleNodeVisibility(node)}
-        onRename={()=>beginRename(target,name)} onContextMenu={event=>showContext(event,target)}/>}
+        onRename={()=>beginRename(target,name)} onContextMenu={event=>showContext(event,target)} draggable onDragStart={event=>startDrag(event,target)} onDragOver={dragOver} onDragLeave={dragLeave} onDrop={event=>dropOn(event,target)}/>}
       {expanded&&node.children.map(child=>renderNode(child,itemId,depth+1))}
     </div>
   }
@@ -100,7 +104,7 @@ export default function HierarchyPanel({addEntries,onImport,showPlayer,onToggleP
           {editing?<div className="tree-row tree-rename"><span className="chevron"/><input ref={renameInput} value={renameValue} onChange={e=>setRenameValue(e.target.value)} onBlur={()=>finishRename(true)} onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();finishRename(true)}if(e.key==='Escape'){e.preventDefault();finishRename(false)}}}/></div>
           :<TreeRow depth={0} name={item.name} icon={<Component size={13}/>} hidden={!item.visible} visible={item.visible} selected={selection?.type==='object'&&selection.itemId===item.id&&!selection.nodeId}
             expandable={expandable} expanded={expanded} onToggle={()=>toggle(item.object.uuid)} onSelect={()=>select({type:'object',...target})}
-            onVisibility={()=>toggleVisibility(item.id)} onRename={()=>beginRename(target,item.name)} onContextMenu={event=>showContext(event,target)}/>}
+            onVisibility={()=>toggleVisibility(item.id)} onRename={()=>beginRename(target,item.name)} onContextMenu={event=>showContext(event,target)} onDragOver={dragOver} onDragLeave={dragLeave} onDrop={event=>dropOn(event,target)}/>}
           {expanded&&item.object.children.map(child=>renderNode(child,item.id,1))}
         </div>})}
       {needle&&!shownItems.length&&!shownLights.length&&!shows('Scene settings')&&!shows('Player start')&&<p className="hint pad">Nothing matches “{query}”.</p>}
