@@ -3,16 +3,23 @@ import { Grid, OrbitControls, TransformControls } from '@react-three/drei'
 import { Physics, RigidBody, CuboidCollider, BallCollider, CapsuleCollider, ConvexHullCollider, TrimeshCollider } from '@react-three/rapier'
 import { Suspense, useEffect, useMemo } from 'react'
 import * as THREE from 'three'
+import { RectAreaLightUniformsLib } from 'three/addons/lights/RectAreaLightUniformsLib.js'
+RectAreaLightUniformsLib.init()
 import { useEditor } from './store'
 import type { LightRecord, SceneItem } from './types'
 
+function RectAreaLightObject({light}:{light:LightRecord}) {
+  const object = useMemo(()=>new THREE.RectAreaLight(light.color,light.intensity,light.width??4,light.height??3),[light.id])
+  useEffect(()=>{object.color.set(light.color);object.intensity=light.intensity;object.width=light.width??4;object.height=light.height??3;object.position.fromArray(light.position);object.lookAt(0,0,0)},[object,light])
+  return <primitive object={object}/>
+}
 function LightObject({ light }: { light: LightRecord }) {
   if (light.kind === 'ambient') return <ambientLight color={light.color} intensity={light.intensity}/>
   if (light.kind === 'hemisphere') return <hemisphereLight color={light.color} groundColor="#77716a" intensity={light.intensity}/>
   if (light.kind === 'directional') return <directionalLight color={light.color} intensity={light.intensity} position={light.position} castShadow={light.castShadow}/>
   if (light.kind === 'point') return <pointLight color={light.color} intensity={light.intensity} position={light.position} distance={light.distance ?? 0} castShadow={light.castShadow}/>
   if (light.kind === 'spot') return <spotLight color={light.color} intensity={light.intensity} position={light.position} angle={light.angle ?? Math.PI/6} distance={light.distance ?? 0} castShadow={light.castShadow}/>
-  return <pointLight color={light.color} intensity={light.intensity * .35} position={light.position}/>
+  return <RectAreaLightObject light={light}/>
 }
 function EnvironmentSetup() {
   const gl = useThree(state => state.gl)
@@ -109,7 +116,7 @@ function ColliderBody({item}:{item:SceneItem}) {
   </RigidBody>
 }
 
-function SceneContents({mode}:{mode:'translate'|'rotate'|'scale'}) {
+function SceneContents({mode,snap}:{mode:'translate'|'rotate'|'scale';snap:boolean}) {
   const items = useEditor(s => s.items), lights = useEditor(s => s.lights)
   const selectedId = useEditor(s => s.selectedId)
   const selected = items.find(item => item.id === selectedId)
@@ -122,10 +129,10 @@ function SceneContents({mode}:{mode:'translate'|'rotate'|'scale'}) {
     <mesh rotation={[-Math.PI/2,0,0]} position={[0,-.015,0]} receiveShadow><planeGeometry args={[500,500]}/><meshStandardMaterial color="#282c32" roughness={.9}/></mesh>
     {items.map(item => <ImportedObject key={item.id} item={item}/>)}
     <Physics gravity={[0,-9.81,0]}>{items.filter(item=>item.collider?.enabled).map(item=><ColliderBody key={item.id} item={item}/>)}</Physics>
-    {selected && <TransformControls object={selected.object} mode={mode} onMouseDown={beginTransform} onMouseUp={endTransform}/>}
+    {selected && <TransformControls object={selected.object} mode={mode} translationSnap={snap?0.25:undefined} rotationSnap={snap?Math.PI/12:undefined} scaleSnap={snap?0.1:undefined} onMouseDown={beginTransform} onMouseUp={endTransform}/>}
     <OrbitControls makeDefault/>
   </>
 }
-export default function SceneViewport({onRendererReady,mode}:{onRendererReady:(renderer:THREE.WebGLRenderer)=>void;mode:'translate'|'rotate'|'scale'}) {
-  return <div className="viewport"><Canvas onCreated={({gl})=>onRendererReady(gl)} shadows camera={{position:[8,6,10],fov:45}} gl={{antialias:true,powerPreference:'high-performance'}}><SceneContents mode={mode}/></Canvas><div className="viewport-hint">Drag to orbit <span>·</span> Right-drag to pan <span>·</span> Scroll to zoom</div></div>
+export default function SceneViewport({onRendererReady,mode,snap}:{onRendererReady:(renderer:THREE.WebGLRenderer)=>void;mode:'translate'|'rotate'|'scale';snap:boolean}) {
+  return <div className="viewport"><Canvas onCreated={({gl})=>onRendererReady(gl)} shadows camera={{position:[8,6,10],fov:45}} gl={{antialias:true,powerPreference:'high-performance'}}><SceneContents mode={mode} snap={snap}/></Canvas><div className="viewport-hint">Drag to orbit <span>·</span> Right-drag to pan <span>·</span> Scroll to zoom</div></div>
 }

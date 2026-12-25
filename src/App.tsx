@@ -5,7 +5,7 @@ import { createGLTFLoader } from './gltf'
 import { RGBELoader } from 'three/addons/loaders/RGBELoader.js'
 import { EXRLoader } from 'three/addons/loaders/EXRLoader.js'
 import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js'
-import { Box, Eye, EyeOff, FileUp, FolderOpen, Grid2X2, Lightbulb, Plus, Settings2, Sun, WandSparkles, Undo2, Redo2, Save, ArrowUpRight, Command, Move3D, Rotate3D, Scaling } from 'lucide-react'
+import { Box, Eye, EyeOff, FileUp, FolderOpen, Grid2X2, Lightbulb, Plus, Settings2, Sun, WandSparkles, Undo2, Redo2, Save, ArrowUpRight, Command, Move3D, Rotate3D, Scaling, Magnet } from 'lucide-react'
 import SceneViewport from './SceneViewport'
 import MaterialInspector from './MaterialInspector'
 import { useEditor } from './store'
@@ -25,6 +25,7 @@ export default function App() {
   const canUndo = useEditor(s => s.canUndo), canRedo = useEditor(s => s.canRedo)
   const [tab,setTab] = useState<'scene'|'assets'>('scene'), [lightKind,setLightKind] = useState<LightKind>('point')
   const [transformMode,setTransformMode] = useState<'translate'|'rotate'|'scale'>('translate')
+  const [snapEnabled,setSnapEnabled] = useState(true)
   const [status,setStatus] = useState('All changes saved')
   const [renderer,setRenderer] = useState<THREE.WebGLRenderer | null>(null)
 
@@ -32,10 +33,13 @@ export default function App() {
     const onKeyDown = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null
       const typing = target && (['INPUT','TEXTAREA','SELECT'].includes(target.tagName) || target.isContentEditable)
-      if (typing || !(event.ctrlKey || event.metaKey)) return
-      if (event.key.toLowerCase() === 'w') { setTransformMode('translate'); return }
-      if (event.key.toLowerCase() === 'e') { setTransformMode('rotate'); return }
-      if (event.key.toLowerCase() === 'r') { setTransformMode('scale'); return }
+      if (typing) return
+      if (!(event.ctrlKey || event.metaKey)) {
+        if (event.key.toLowerCase() === 'w') setTransformMode('translate')
+        else if (event.key.toLowerCase() === 'e') setTransformMode('rotate')
+        else if (event.key.toLowerCase() === 'r') setTransformMode('scale')
+        return
+      }
       if (event.key.toLowerCase() === 'z' && !event.shiftKey) { event.preventDefault(); undo() }
       else if (event.key.toLowerCase() === 'y' || (event.key.toLowerCase() === 'z' && event.shiftKey)) { event.preventDefault(); redo() }
     }
@@ -79,7 +83,7 @@ export default function App() {
     finally { URL.revokeObjectURL(url); if (hdriInput.current) hdriInput.current.value = '' }
   }
   function createLight() {
-    const light: LightRecord = { id:uid(), name:`${lightKind} Light`, kind:lightKind, color:'#fff1dc', intensity:lightKind==='ambient'?.5:2, position:[2,4,2], castShadow:!['ambient','hemisphere'].includes(lightKind) }
+    const light: LightRecord = { id:uid(), name:`${lightKind} Light`, kind:lightKind, color:'#fff1dc', intensity:lightKind==='ambient'?.5:2, position:[2,4,2], castShadow:!['ambient','hemisphere','rectArea'].includes(lightKind), width:4, height:3 }
     addLight(light)
     setStatus('Light added')
   }
@@ -89,15 +93,15 @@ export default function App() {
       const files: Record<string, Uint8Array> = {}
       const exporter = new GLTFExporter()
       const objects = await Promise.all(items.map(async item => {
-        const exported = await exporter.parseAsync(item.object,{binary:true})
+        const exported = await exporter.parseAsync(item.object,{binary:true,onlyVisible:false})
         if (!(exported instanceof ArrayBuffer)) throw new Error(`Could not package ${item.name} as GLB`)
         const assetData = new Uint8Array(exported)
         const assetPath = `assets/models/${item.id}.glb`
         files[assetPath] = assetData
-        return { id:item.id,name:item.name,visible:item.visible,collider:item.collider,assetPath,transform:{position:item.object.position.toArray(),quaternion:item.object.quaternion.toArray(),scale:item.object.scale.toArray()} }
+        return { id:item.id,name:item.name,visible:item.visible,collider:item.collider,assetPath }
       }))
       const project = {
-        format:'archtour-project',schemaVersion:1,name:'Untitled Architectural Tour',
+        format:'archtour-project',schemaVersion:2,name:'Untitled Architectural Tour',
         objects,lights,
         environment:{name:environment.name,backgroundVisible:environment.backgroundVisible,intensity:environment.intensity,rotation:environment.rotation,assetPath:null as string|null}
       }
@@ -124,7 +128,7 @@ export default function App() {
       const archive = unzipSync(new Uint8Array(await file.arrayBuffer()))
       if (!archive['project.json']) throw new Error('Missing project.json')
       const project = JSON.parse(strFromU8(archive['project.json']))
-      if (project.format !== 'archtour-project' || project.schemaVersion !== 1) throw new Error('Unsupported project format')
+      if (project.format !== 'archtour-project' || ![1,2].includes(project.schemaVersion)) throw new Error('Unsupported project format')
       if (!renderer) throw new Error('3D renderer is still initializing. Please retry in a moment.')
       const {loader,dispose} = createGLTFLoader(renderer)
       let loaded
@@ -135,9 +139,11 @@ export default function App() {
         const gltf = await loader.parseAsync(modelBuffer, '')
         const object = gltf.scene
         object.name = record.name
-        object.position.fromArray(record.transform.position)
-        object.quaternion.fromArray(record.transform.quaternion)
-        object.scale.fromArray(record.transform.scale)
+        if (record.transform) {
+          object.position.fromArray(record.transform.position)
+          object.quaternion.fromArray(record.transform.quaternion)
+          object.scale.fromArray(record.transform.scale)
+        }
         object.visible = record.visible
         return { id:record.id,name:record.name,visible:record.visible,collider:record.collider,object,assetData:bytes,assetFileName:record.assetPath.split('/').pop() }
       })) } finally { dispose() }
@@ -191,8 +197,8 @@ export default function App() {
         </> : <div className="panel-content"><button className="button full secondary-button" onClick={()=>modelInput.current?.click()}><FileUp size={13}/> Import 3D model</button><p className="empty">Asset library and reusable presets are coming in a later milestone.</p></div>}
       </aside>
       <section className="center-panel">
-        <div className="viewport-toolbar"><div className="viewport-label"><span className="live-dot"/> VIEWPORT <span className="muted">/ PERSPECTIVE</span></div><div className="toolbar-right"><button className="tool-button" title="Import model" onClick={()=>modelInput.current?.click()}><FileUp size={14}/></button><span className="toolbar-separator"/><button className={`tool-button ${transformMode==='translate'?'active':''}`} title="Translate (W)" onClick={()=>setTransformMode('translate')}><Move3D size={14}/></button><button className={`tool-button ${transformMode==='rotate'?'active':''}`} title="Rotate (E)" onClick={()=>setTransformMode('rotate')}><Rotate3D size={14}/></button><button className={`tool-button ${transformMode==='scale'?'active':''}`} title="Scale (R)" onClick={()=>setTransformMode('scale')}><Scaling size={14}/></button><span className="toolbar-separator"/><span className="viewport-mode">3D</span></div></div>
-        <SceneViewport mode={transformMode} onRendererReady={setRenderer}/>
+        <div className="viewport-toolbar"><div className="viewport-label"><span className="live-dot"/> VIEWPORT <span className="muted">/ PERSPECTIVE</span></div><div className="toolbar-right"><button className="tool-button" title="Import model" onClick={()=>modelInput.current?.click()}><FileUp size={14}/></button><span className="toolbar-separator"/><button className={`tool-button ${transformMode==='translate'?'active':''}`} title="Translate (W)" onClick={()=>setTransformMode('translate')}><Move3D size={14}/></button><button className={`tool-button ${transformMode==='rotate'?'active':''}`} title="Rotate (E)" onClick={()=>setTransformMode('rotate')}><Rotate3D size={14}/></button><button className={`tool-button ${transformMode==='scale'?'active':''}`} title="Scale (R)" onClick={()=>setTransformMode('scale')}><Scaling size={14}/></button><button className={`tool-button ${snapEnabled?'active':''}`} title="Toggle transform snapping" onClick={()=>setSnapEnabled(value=>!value)}><Magnet size={14}/></button><span className="toolbar-separator"/><span className="viewport-mode">3D</span></div></div>
+        <SceneViewport mode={transformMode} snap={snapEnabled} onRendererReady={setRenderer}/>
         <div className="bottom-status"><span>{items.length} OBJECTS</span><span>{lights.length} LIGHTS</span><span>COLLISIONS · MANUAL</span><span className="status-spacer"/><span><Command size={11}/> Z / SHIFT+Z UNDO / REDO</span></div>
       </section>
       <aside className="right-panel"><div className="inspector-title"><Settings2 size={14}/> <span>INSPECTOR</span><span className="inspector-context">{selected ? 'OBJECT' : 'SCENE'}</span></div>
@@ -202,7 +208,7 @@ export default function App() {
           <MaterialInspector object={selected.object}/>
         </div> : <div className="inspector-content"><div className="empty-state"><WandSparkles size={22}/><strong>No selection</strong><span>Select an object in the hierarchy or viewport to inspect its properties.</span></div></div>}
         <div className="inspector-section lighting"><h3><Lightbulb size={13}/> LIGHTING <span className="section-count">{lights.length}</span></h3><div className="field"><label>Add light type</label><select value={lightKind} onChange={e=>setLightKind(e.target.value as LightKind)}><option value="ambient">Ambient</option><option value="hemisphere">Hemisphere</option><option value="directional">Directional</option><option value="point">Point</option><option value="spot">Spot</option><option value="rectArea">Rectangular area</option></select></div><button className="button full secondary-button" onClick={createLight}><Plus size={13}/> Add light</button>
-          {lights.map(light=><div className="light-card" key={light.id}><div className="light-card-head"><span><Lightbulb size={12}/>{light.name}</span><small>{light.kind}</small></div><div className="field compact"><label>Intensity <b>{light.intensity.toFixed(1)}</b></label><input type="range" min="0" max="10" step=".1" value={light.intensity} onChange={e=>updateLight(light.id,{intensity:Number(e.target.value)})}/></div><div className="field compact"><label>Color</label><input type="color" value={light.color} onChange={e=>updateLight(light.id,{color:e.target.value})}/></div><label className="check-row"><input type="checkbox" checked={light.castShadow} onChange={e=>updateLight(light.id,{castShadow:e.target.checked})}/> Cast shadows</label></div>)}
+          {lights.map(light=><div className="light-card" key={light.id}><div className="light-card-head"><span><Lightbulb size={12}/>{light.name}</span><small>{light.kind}</small></div><div className="field compact"><label>Intensity <b>{light.intensity.toFixed(1)}</b></label><input type="range" min="0" max="10" step=".1" value={light.intensity} onChange={e=>updateLight(light.id,{intensity:Number(e.target.value)})}/></div><div className="field compact"><label>Color</label><input type="color" value={light.color} onChange={e=>updateLight(light.id,{color:e.target.value})}/></div><div className="field compact"><label>Position X</label><input type="number" step=".1" value={light.position[0]} onChange={e=>updateLight(light.id,{position:[Number(e.target.value),light.position[1],light.position[2]]})}/></div><div className="field compact"><label>Position Y</label><input type="number" step=".1" value={light.position[1]} onChange={e=>updateLight(light.id,{position:[light.position[0],Number(e.target.value),light.position[2]]})}/></div><div className="field compact"><label>Position Z</label><input type="number" step=".1" value={light.position[2]} onChange={e=>updateLight(light.id,{position:[light.position[0],light.position[1],Number(e.target.value)]})}/></div>{light.kind==='rectArea' && <><div className="field compact"><label>Width</label><input type="range" min=".1" max="20" step=".1" value={light.width??4} onChange={e=>updateLight(light.id,{width:Number(e.target.value)})}/></div><div className="field compact"><label>Height</label><input type="range" min=".1" max="20" step=".1" value={light.height??3} onChange={e=>updateLight(light.id,{height:Number(e.target.value)})}/></div></>}<label className="check-row"><input type="checkbox" checked={light.castShadow} onChange={e=>updateLight(light.id,{castShadow:e.target.checked})}/> Cast shadows</label></div>)}
         </div>
       </aside>
     </div>

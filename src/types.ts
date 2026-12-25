@@ -14,7 +14,7 @@ export interface SceneItem {
 }
 export interface LightRecord {
   id: string; name: string; kind: LightKind; color: string; intensity: number
-  position: [number, number, number]; castShadow: boolean; distance?: number; angle?: number
+  position: [number, number, number]; castShadow: boolean; distance?: number; angle?: number; width?: number; height?: number
 }
 export interface EnvironmentSettings {
   name: string
