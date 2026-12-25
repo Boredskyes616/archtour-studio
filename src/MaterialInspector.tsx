@@ -45,8 +45,8 @@ export default function MaterialInspector({object}:{object:THREE.Object3D}) {
     </select>
     {active && <>
       <div className="field"><label>Base color</label><input aria-label="Base color" type="color" value={`#${color}`} onChange={event=>mutate({color:new THREE.Color(event.target.value)})}/></div>
-      {'roughness' in (active as object) && <div className="field"><label>Roughness <b>{(standard.roughness ?? 1).toFixed(2)}</b></label><input type="range" min="0" max="1" step=".01" value={standard.roughness ?? 1} onChange={event=>mutate({roughness:Number(event.target.value)})}/></div>}
-      {'metalness' in (active as object) && <div className="field"><label>Metalness <b>{(standard.metalness ?? 0).toFixed(2)}</b></label><input type="range" min="0" max="1" step=".01" value={standard.metalness ?? 0} onChange={event=>mutate({metalness:Number(event.target.value)})}/></div>}
+      {'roughness' in (active as object) && <div className="field"><label>Roughness <b>{(standard?.roughness ?? 1).toFixed(2)}</b></label><input type="range" min="0" max="1" step=".01" value={standard?.roughness ?? 1} onChange={event=>mutate({roughness:Number(event.target.value)})}/></div>}
+      {'metalness' in (active as object) && <div className="field"><label>Metalness <b>{(standard?.metalness ?? 0).toFixed(2)}</b></label><input type="range" min="0" max="1" step=".01" value={standard?.metalness ?? 0} onChange={event=>mutate({metalness:Number(event.target.value)})}/></div>}
       <div className="field"><label>Opacity <b>{active.opacity.toFixed(2)}</b></label><input type="range" min="0" max="1" step=".01" value={active.opacity} onChange={event=>mutate({opacity:Number(event.target.value),transparent:Number(event.target.value)<1 || active.transparent})}/></div>
       <label className="check-row"><input type="checkbox" checked={active.transparent} onChange={event=>mutate({transparent:event.target.checked})}/> Transparent blending</label>
       <label className="check-row"><input type="checkbox" checked={active.wireframe} onChange={event=>mutate({wireframe:event.target.checked})}/> Wireframe</label>
