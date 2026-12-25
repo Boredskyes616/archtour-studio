@@ -10,7 +10,7 @@ import { IconButton } from './ui/controls'
 import Menu, { type MenuEntry } from './ui/Menu'
 import Tooltips from './ui/Tooltips'
 import { usePanelWidth } from './ui/usePanelWidth'
-import { DEFAULT_CAMERA_ROLES, DEFAULT_CULLING, DEFAULT_PROJECT_NAME, buildTourHtml, exportTourZip, importEnvironmentFile, importModel, clearProjectFileHandle, openProjectArchive, restoreProjectFileHandle, saveProjectArchive, type Culling, type DrawMode, type ProjectFileHandle, type SceneData } from './projectIO'
+import { DEFAULT_CAMERA_ROLES, DEFAULT_CULLING, DEFAULT_PROJECT_NAME, buildTourHtml, exportTourZip, importEnvironmentFile, importModel, clearProjectFileHandle, openProjectArchive, pickProjectFile, persistProjectFileHandle, restoreProjectFileHandle, saveProjectArchive, type Culling, type DrawMode, type ProjectFileHandle, type SceneData } from './projectIO'
 import { useEditor } from './store'
 import type { LightKind, SceneItem } from './types'
 
@@ -82,12 +82,13 @@ export default function App() {
     })
     if (hdriInput.current) hdriInput.current.value = ''
   }
-  async function openProject(file?: File) {
+  async function openProject(file?: File, handle?: ProjectFileHandle) {
     if (!file) return
     await task('Opening project…', 'Project could not be opened', async () => {
       const project = await openProjectArchive(file, requireRenderer())
-      projectFileHandle.current = null
-      await clearProjectFileHandle()
+      projectFileHandle.current = handle ?? null
+      if (handle) await persistProjectFileHandle(handle)
+      else await clearProjectFileHandle()
       useEditor.getState().replaceProject(project.items, project.lights, project.environment, project.hotspots, project.playerStart)
       setProjectName(project.name); setDrawMode(project.drawMode); setCulling(project.culling)
       return `Opened ${file.name}`
@@ -113,7 +114,20 @@ export default function App() {
     setStatus('Light added')
   }
   const openModels = () => modelInput.current?.click()
-  const openProjectDialog = () => projectInput.current?.click()
+  const openProjectDialog = async () => {
+    try {
+      const picked = await pickProjectFile()
+      if (picked) {
+        await openProject(picked.file, picked.handle)
+        return
+      }
+      projectInput.current?.click()
+    } catch (error) {
+      if (error instanceof DOMException && error.name === 'AbortError') return
+      console.error(error)
+      setStatus(`Could not open project: ${message(error).slice(0,120)}`)
+    }
+  }
   const view = (v: CameraView) => viewport.current?.view(v)
   function toggleSelectedVisibility() {
     const { selection, items, toggleVisibility, toggleNodeVisibility } = useEditor.getState()
