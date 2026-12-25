@@ -31,10 +31,7 @@ export interface InspectorProps {
 function EditScope({ children }: { children: React.ReactNode }) {
   return <div
     onFocusCapture={() => useEditor.getState().beginEdit()}
-    onBlurCapture={event => {
-      const next = event.relatedTarget as Node | null
-      if (!next || !event.currentTarget.contains(next)) useEditor.getState().endEdit()
-    }}
+    onBlurCapture={() => useEditor.getState().endEdit()}
   >{children}</div>
 }
 
