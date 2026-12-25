@@ -117,13 +117,11 @@ function SpawnInspector({ spawn, playerStart, setPlayerStart, onUseViewAsStart, 
       <Row label="Third-person camera"><Select<CameraId> label="Third-person camera" value={(playerStart.cameraRoles ?? DEFAULT_CAMERA_ROLES).thirdPerson} options={[[ 'camera-a','Camera A' ],[ 'camera-b','Camera B' ]]} onChange={thirdPerson => setPlayerStart(v => { const roles=v.cameraRoles ?? DEFAULT_CAMERA_ROLES; return { ...v, cameraRoles:{ thirdPerson, firstPerson:roles.firstPerson===thirdPerson ? (thirdPerson==='camera-a'?'camera-b':'camera-a') : roles.firstPerson } } })}/></Row>
       <p className="hint">Both cameras are independent scene objects. The assigned first-person camera follows the player during preview; the other remains available for orbit navigation.</p>
     </Section>
-    <Section title="First-person camera transform">
-      {(['position','target'] as const).map(key => <Vector key={key} label={key === 'position' ? 'Position' : 'Look at'} values={playerStart[key]}
-        onChange={(axis, value) => setPlayerStart(v => ({ ...v, [key]: v[key].map((n, i) => i === axis ? value : n) as PlayerStart['position'] }))}/>)}
-      <button type="button" className="btn block" onClick={onUseViewAsStart}><Camera size={13}/>Use current view</button>
-      <button type="button" className="btn block" onClick={onLookThroughStart}><Eye size={13}/>Look through</button>
-      <button type="button" className="btn block ghost" onClick={() => setPlayerStart(() => DEFAULT_PLAYER_START)}>Reset</button>
-      <p className="hint">Camera position and look direction are independent from the capsule spawn. {spawn && SPAWN_MESSAGES[spawn.status]}</p>
+    <Section title="Viewport">
+      <button type="button" className="btn block" onClick={onUseViewAsStart}><Camera size={13}/>Use current view for orbit camera</button>
+      <button type="button" className="btn block" onClick={onLookThroughStart}><Eye size={13}/>Preview assigned first-person camera</button>
+      <button type="button" className="btn block ghost" onClick={() => setPlayerStart(() => DEFAULT_PLAYER_START)}>Reset player and cameras</button>
+      <p className="hint">{spawn && SPAWN_MESSAGES[spawn.status]}</p>
     </Section>
   </>
 }
