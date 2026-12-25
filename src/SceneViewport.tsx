@@ -322,29 +322,50 @@ interface ViewportProps {
   onRendererReady: (renderer: THREE.WebGLRenderer) => void
   onReady: (api: ViewportApi) => void
 }
-function FirstPersonControls({ camera, enabled, feet }: { camera: THREE.PerspectiveCamera; enabled: boolean; feet: [number,number,number] }) {
+function FirstPersonControls({ camera, enabled, playerObject, playerStart, setPlayerStart }: {
+  camera: THREE.PerspectiveCamera
+  enabled: boolean
+  playerObject: THREE.Group | null
+  playerStart: PlayerStart
+  setPlayerStart: ViewportProps['setPlayerStart']
+}) {
   const { gl } = useThree()
   const keys = useRef(new Set<string>())
   const dragging = useRef(false)
+  const editing = useRef(false)
   const lastPointer = useRef({ x:0, y:0 })
   const yaw = useRef(0)
   const pitch = useRef(0)
-  const offset = useRef(new THREE.Vector3())
-
-  useEffect(() => {
-    if (!enabled) {
-      keys.current.clear()
-      dragging.current = false
-      return
+  const beginInteraction = () => {
+    if (editing.current) return
+    editing.current = true
+    useEditor.getState().beginEdit()
+  }
+  const finishInteraction = () => {
+    if (!editing.current) return
+    editing.current = false
+    if (playerObject) {
+      const feet = playerObject.position
+      const cameraPosition: [number,number,number] = [feet.x, feet.y + PLAYER.eyeHeight, feet.z]
+      const direction = new THREE.Vector3(0,0,-1).applyQuaternion(camera.quaternion)
+      const target = new THREE.Vector3(...cameraPosition).add(direction).toArray() as [number,number,number]
+      const cameraKey = (playerStart.cameraRoles ?? {firstPerson:'camera-a',thirdPerson:'camera-b'}).firstPerson === 'camera-a' ? 'cameraA' : 'cameraB'
+      setPlayerStart(current => {
+        const defaults = current.cameras ?? {
+          cameraA: { position: current.position, target: current.target, fov: 45 },
+          cameraB: { position: [8,6,10] as [number,number,number], target: [0,1,0] as [number,number,number], fov: 45 },
+        }
+        return { ...current, position: cameraPosition, target, capsulePosition: cameraPosition, cameras: { ...defaults, [cameraKey]: { ...defaults[cameraKey], position: cameraPosition, target, fov: camera.fov } } }
+      })
     }
-
-    // Start from the camera's current view every time first-person mode is entered.
+    useEditor.getState().endEdit()
+  }
+  useEffect(() => {
+    if (!enabled || !playerObject) { keys.current.clear(); dragging.current = false; return }
     const direction = new THREE.Vector3()
     camera.getWorldDirection(direction)
     yaw.current = Math.atan2(-direction.x, -direction.z)
     pitch.current = Math.asin(THREE.MathUtils.clamp(direction.y, -1, 1))
-    offset.current.set(0, 0, 0)
-
     const element = gl.domElement
     const movementKeys = new Set(['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright'])
     const onKeyDown = (event: KeyboardEvent) => {
@@ -352,30 +373,20 @@ function FirstPersonControls({ camera, enabled, feet }: { camera: THREE.Perspect
       if (!movementKeys.has(key)) return
       if ((event.target as HTMLElement | null)?.closest('input,textarea,select,[contenteditable="true"]')) return
       event.preventDefault()
+      if (!keys.current.has(key)) beginInteraction()
       keys.current.add(key)
     }
-    const onKeyUp = (event: KeyboardEvent) => keys.current.delete(event.key.toLowerCase())
-    const onBlur = () => {
-      keys.current.clear()
-      dragging.current = false
-    }
-    const onPointerDown = (event: PointerEvent) => {
-      if (event.button !== 0) return
-      // Only begin looking when the user starts dragging on the actual 3D canvas.
-      dragging.current = true
-      lastPointer.current = { x:event.clientX, y:event.clientY }
-      event.preventDefault()
-    }
+    const onKeyUp = (event: KeyboardEvent) => { keys.current.delete(event.key.toLowerCase()); if (keys.current.size === 0) finishInteraction() }
+    const onBlur = () => { keys.current.clear(); dragging.current = false; finishInteraction() }
+    const onPointerDown = (event: PointerEvent) => { if (event.button !== 0) return; beginInteraction(); dragging.current = true; lastPointer.current = { x:event.clientX, y:event.clientY }; event.preventDefault() }
     const onPointerMove = (event: PointerEvent) => {
       if (!dragging.current) return
-      const dx = event.clientX - lastPointer.current.x
-      const dy = event.clientY - lastPointer.current.y
+      const dx = event.clientX - lastPointer.current.x, dy = event.clientY - lastPointer.current.y
       lastPointer.current = { x:event.clientX, y:event.clientY }
       yaw.current -= dx * 0.0028
       pitch.current = THREE.MathUtils.clamp(pitch.current - dy * 0.0028, -1.48, 1.48)
     }
-    const onPointerUp = () => { dragging.current = false }
-
+    const onPointerUp = () => { dragging.current = false; if (keys.current.size === 0) finishInteraction() }
     window.addEventListener('keydown', onKeyDown, true)
     window.addEventListener('keyup', onKeyUp, true)
     window.addEventListener('blur', onBlur)
@@ -383,32 +394,23 @@ function FirstPersonControls({ camera, enabled, feet }: { camera: THREE.Perspect
     window.addEventListener('pointermove', onPointerMove)
     window.addEventListener('pointerup', onPointerUp)
     window.addEventListener('pointercancel', onPointerUp)
-
     return () => {
-      window.removeEventListener('keydown', onKeyDown, true)
-      window.removeEventListener('keyup', onKeyUp, true)
-      window.removeEventListener('blur', onBlur)
-      element.removeEventListener('pointerdown', onPointerDown)
-      window.removeEventListener('pointermove', onPointerMove)
-      window.removeEventListener('pointerup', onPointerUp)
-      window.removeEventListener('pointercancel', onPointerUp)
-      keys.current.clear()
-      dragging.current = false
+      window.removeEventListener('keydown', onKeyDown, true); window.removeEventListener('keyup', onKeyUp, true); window.removeEventListener('blur', onBlur)
+      element.removeEventListener('pointerdown', onPointerDown); window.removeEventListener('pointermove', onPointerMove); window.removeEventListener('pointerup', onPointerUp); window.removeEventListener('pointercancel', onPointerUp)
+      keys.current.clear(); dragging.current = false; finishInteraction()
     }
-  }, [camera, enabled, gl])
-
+  }, [camera, enabled, gl, playerObject])
   useFrame((_, delta) => {
-    if (!enabled) return
+    if (!enabled || !playerObject) return
     const pressed = keys.current
     const forward = Number(pressed.has('w') || pressed.has('arrowup')) - Number(pressed.has('s') || pressed.has('arrowdown'))
     const strafe = Number(pressed.has('d') || pressed.has('arrowright')) - Number(pressed.has('a') || pressed.has('arrowleft'))
     if (forward || strafe) {
-      const speed = 4.5 * Math.min(delta, 0.05)
-      const length = Math.hypot(forward, strafe) || 1
-      offset.current.x += (-Math.sin(yaw.current) * forward + Math.cos(yaw.current) * strafe) / length * speed
-      offset.current.z += (-Math.cos(yaw.current) * forward - Math.sin(yaw.current) * strafe) / length * speed
+      const speed = 4.5 * Math.min(delta, 0.05), length = Math.hypot(forward, strafe) || 1
+      playerObject.position.x += (-Math.sin(yaw.current) * forward + Math.cos(yaw.current) * strafe) / length * speed
+      playerObject.position.z += (-Math.cos(yaw.current) * forward - Math.sin(yaw.current) * strafe) / length * speed
     }
-    camera.position.set(feet[0] + offset.current.x, feet[1] + PLAYER.eyeHeight + offset.current.y, feet[2] + offset.current.z)
+    camera.position.set(playerObject.position.x, playerObject.position.y + PLAYER.eyeHeight, playerObject.position.z)
     camera.rotation.order = 'YXZ'
     camera.rotation.set(pitch.current, yaw.current, 0)
   })
