@@ -36,10 +36,9 @@ export function createNormalizedDepthMaterial() {
 export function updateNormalizedDepthMaterial(material: THREE.Material, camera: THREE.Camera) {
   const shader = material.userData.archtourDepthShader as DepthShader | undefined
   if (!shader) return
-  const perspective = camera as THREE.PerspectiveCamera
   const near = 'near' in camera ? Number(camera.near) : 0.1
   const far = 'far' in camera ? Number(camera.far) : 1000
   shader.uniforms.archNear.value = Math.max(near, 0.0001)
   shader.uniforms.archFar.value = Math.max(far, near + 0.001)
-  shader.uniforms.archOrthographic.value = perspective.isOrthographicCamera ? 1 : 0
+  shader.uniforms.archOrthographic.value = camera.type === 'OrthographicCamera' ? 1 : 0
 }
