@@ -91,7 +91,6 @@ function showHotspot(hotspot:NonNullable<TourData['hotspots']>[number]){
 // Otherwise the tour keeps the free orbit camera, so nobody falls through an empty scene.
 let player:ReturnType<typeof createPlayer>|null=null
 let yaw=0,pitch=0,accumulator=0,jumpQueued=false
-const cameraOffset=new THREE.Vector3()
 const previousFeet=new THREE.Vector3(),currentFeet=new THREE.Vector3()
 async function startWalking(colliders:ColliderEntry[]){
   canvas!.dataset.mode='free'
@@ -106,9 +105,11 @@ async function startWalking(colliders:ColliderEntry[]){
   player=createPlayer(world,spawn.feet)
   currentFeet.fromArray(spawn.feet);previousFeet.copy(currentFeet)
   const eyePosition=new THREE.Vector3(spawn.feet[0],spawn.feet[1]+PLAYER.eyeHeight,spawn.feet[2])
-  camera.position.fromArray(cameraStart)
-  cameraOffset.copy(camera.position).sub(eyePosition)
-  const look=new THREE.Vector3(...target).sub(camera.position)
+  // In walking mode the camera is owned by the physics character, not by the
+  // editor's free camera position. Keep only the saved look direction; carrying
+  // the editor camera's positional offset makes the visitor appear to fly away.
+  camera.position.copy(eyePosition)
+  const look=new THREE.Vector3(...target).sub(new THREE.Vector3(...cameraStart))
   if(look.lengthSq()>1e-6){yaw=Math.atan2(-look.x,-look.z);pitch=Math.atan2(look.y,Math.hypot(look.x,look.z))}
   controls.enabled=false
   camera.rotation.order='YXZ';camera.fov=PLAYER.fieldOfView;camera.updateProjectionMatrix()
@@ -140,7 +141,8 @@ function walk(delta:number){
     if(currentFeet.y<previousFeet.y&&currentFeet.y<-500){player.respawn();currentFeet.fromArray(player.feet());previousFeet.copy(currentFeet)}
     accumulator-=PLAYER.fixedStep
   }
-  camera.position.lerpVectors(previousFeet,currentFeet,accumulator/PLAYER.fixedStep).add(cameraOffset);
+  camera.position.lerpVectors(previousFeet,currentFeet,accumulator/PLAYER.fixedStep)
+  camera.position.y+=PLAYER.eyeHeight
   camera.rotation.set(pitch,yaw,0)
   canvas!.dataset.player=[...currentFeet.toArray().map(n=>n.toFixed(3)),player.grounded?1:0].join(',')
 }
