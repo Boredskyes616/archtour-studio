@@ -224,7 +224,7 @@ function DrawModeSetup({mode}:{mode:DrawMode}) {
   return null
 }
 /** Exposes camera actions to the toolbar and inspector, which live outside the canvas. */
-function CameraRig({ onReady, playerStart, camera, controlsRef, setPlayerStart }: { onReady: (api: ViewportApi) => void; playerStart: PlayerStart; camera: THREE.PerspectiveCamera; controlsRef: React.RefObject<any>; setPlayerStart: ViewportProps['setPlayerStart'] }) {
+function CameraRig({ onReady, playerStart, camera, controlsRef, setPlayerStart }: { onReady: (api: ViewportApi) => void; playerStart: PlayerStart; camera: THREE.PerspectiveCamera; controlsRef: { current: any }; setPlayerStart: ViewportProps['setPlayerStart'] }) {
   const items = useEditor(s => s.items)
   const clipCamera = camera as THREE.PerspectiveCamera
   useFrame(() => {
