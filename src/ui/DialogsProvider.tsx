@@ -3,7 +3,7 @@ import { AlertTriangle, Info, X } from 'lucide-react'
 import { IconButton } from './controls'
 
 type DialogKind = 'alert' | 'confirm' | 'prompt'
-type DialogRequest = { id:number; kind:DialogKind; title:string; message:string; defaultValue?:string; resolve:(value:string|boolean|void)=>void }
+type DialogRequest = { id:number; kind:DialogKind; title:string; message:string; defaultValue?:string; resolve:(value:string|boolean|void|null)=>void }
 type DialogApi = { alert:(message:string,title?:string)=>Promise<void>; confirm:(message:string,title?:string)=>Promise<boolean>; prompt:(message:string,defaultValue?:string,title?:string)=>Promise<string|null> }
 const Context=createContext<DialogApi|null>(null)
 
@@ -14,11 +14,11 @@ export function DialogsProvider({children}:{children:ReactNode}){
   const sequence=useRef(0)
   const input=useRef<HTMLInputElement>(null)
   const dialog=useRef<HTMLDialogElement>(null)
-  const enqueue=useCallback((kind:DialogKind,message:string,title:string,defaultValue?:string)=>new Promise<string|boolean|void>(resolve=>{
+  const enqueue=useCallback((kind:DialogKind,message:string,title:string,defaultValue?:string)=>new Promise<string|boolean|void|null>(resolve=>{
     const request:DialogRequest={id:++sequence.current,kind,title,message,defaultValue,resolve}
     if(!activeRef.current){activeRef.current=request;setActive(request)}else queue.current.push(request)
   }),[])
-  const settle=useCallback((value:string|boolean|void)=>{
+  const settle=useCallback((value:string|boolean|void|null)=>{
     const current=activeRef.current
     if(!current)return
     current.resolve(value)
@@ -47,7 +47,7 @@ export function DialogsProvider({children}:{children:ReactNode}){
   }
   return <Context.Provider value={api}>
     {children}
-    {active&&<dialog ref={dialog} className="dialog app-dialog" aria-labelledby="app-dialog-title" onCancel={event=>{event.preventDefault();settle(active.kind==='confirm'?false:active.kind==='prompt'?null:undefined)}} onClose={()=>{}}>
+    {active&&<dialog key={active.id} ref={dialog} className="dialog app-dialog" aria-labelledby="app-dialog-title" onCancel={event=>{event.preventDefault();settle(active.kind==='confirm'?false:active.kind==='prompt'?null:undefined)}} onClose={()=>{}}>
       <form onSubmit={onSubmit}>
         <div className="dialog-head"><strong id="app-dialog-title">{active.title}</strong><IconButton label="Close dialog" onClick={()=>settle(active.kind==='confirm'?false:active.kind==='prompt'?null:undefined)}><X size={14}/></IconButton></div>
         <div className="app-dialog-body">
