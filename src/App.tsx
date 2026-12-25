@@ -5,7 +5,7 @@ import { createGLTFLoader } from './gltf'
 import { RGBELoader } from 'three/addons/loaders/RGBELoader.js'
 import { EXRLoader } from 'three/addons/loaders/EXRLoader.js'
 import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js'
-import { Box, Eye, EyeOff, FileUp, FolderOpen, Grid2X2, Lightbulb, Plus, Settings2, Sun, WandSparkles, Undo2, Redo2, Save, ArrowUpRight, Command } from 'lucide-react'
+import { Box, Eye, EyeOff, FileUp, FolderOpen, Grid2X2, Lightbulb, Plus, Settings2, Sun, WandSparkles, Undo2, Redo2, Save, ArrowUpRight, Command, Move3D, Rotate3D, Scaling } from 'lucide-react'
 import SceneViewport from './SceneViewport'
 import MaterialInspector from './MaterialInspector'
 import { useEditor } from './store'
@@ -24,6 +24,7 @@ export default function App() {
   const undo = useEditor(s => s.undo), redo = useEditor(s => s.redo)
   const canUndo = useEditor(s => s.canUndo), canRedo = useEditor(s => s.canRedo)
   const [tab,setTab] = useState<'scene'|'assets'>('scene'), [lightKind,setLightKind] = useState<LightKind>('point')
+  const [transformMode,setTransformMode] = useState<'translate'|'rotate'|'scale'>('translate')
   const [status,setStatus] = useState('All changes saved')
   const [renderer,setRenderer] = useState<THREE.WebGLRenderer | null>(null)
 
@@ -32,6 +33,9 @@ export default function App() {
       const target = event.target as HTMLElement | null
       const typing = target && (['INPUT','TEXTAREA','SELECT'].includes(target.tagName) || target.isContentEditable)
       if (typing || !(event.ctrlKey || event.metaKey)) return
+      if (event.key.toLowerCase() === 'w') { setTransformMode('translate'); return }
+      if (event.key.toLowerCase() === 'e') { setTransformMode('rotate'); return }
+      if (event.key.toLowerCase() === 'r') { setTransformMode('scale'); return }
       if (event.key.toLowerCase() === 'z' && !event.shiftKey) { event.preventDefault(); undo() }
       else if (event.key.toLowerCase() === 'y' || (event.key.toLowerCase() === 'z' && event.shiftKey)) { event.preventDefault(); redo() }
     }
@@ -187,8 +191,8 @@ export default function App() {
         </> : <div className="panel-content"><button className="button full secondary-button" onClick={()=>modelInput.current?.click()}><FileUp size={13}/> Import 3D model</button><p className="empty">Asset library and reusable presets are coming in a later milestone.</p></div>}
       </aside>
       <section className="center-panel">
-        <div className="viewport-toolbar"><div className="viewport-label"><span className="live-dot"/> VIEWPORT <span className="muted">/ PERSPECTIVE</span></div><div className="toolbar-right"><button className="tool-button" title="Import model" onClick={()=>modelInput.current?.click()}><FileUp size={14}/></button><span className="toolbar-separator"/><span className="viewport-mode">3D</span></div></div>
-        <SceneViewport onRendererReady={setRenderer}/>
+        <div className="viewport-toolbar"><div className="viewport-label"><span className="live-dot"/> VIEWPORT <span className="muted">/ PERSPECTIVE</span></div><div className="toolbar-right"><button className="tool-button" title="Import model" onClick={()=>modelInput.current?.click()}><FileUp size={14}/></button><span className="toolbar-separator"/><button className={`tool-button ${transformMode==='translate'?'active':''}`} title="Translate (W)" onClick={()=>setTransformMode('translate')}><Move3D size={14}/></button><button className={`tool-button ${transformMode==='rotate'?'active':''}`} title="Rotate (E)" onClick={()=>setTransformMode('rotate')}><Rotate3D size={14}/></button><button className={`tool-button ${transformMode==='scale'?'active':''}`} title="Scale (R)" onClick={()=>setTransformMode('scale')}><Scaling size={14}/></button><span className="toolbar-separator"/><span className="viewport-mode">3D</span></div></div>
+        <SceneViewport mode={transformMode} onRendererReady={setRenderer}/>
         <div className="bottom-status"><span>{items.length} OBJECTS</span><span>{lights.length} LIGHTS</span><span>COLLISIONS · MANUAL</span><span className="status-spacer"/><span><Command size={11}/> Z / SHIFT+Z UNDO / REDO</span></div>
       </section>
       <aside className="right-panel"><div className="inspector-title"><Settings2 size={14}/> <span>INSPECTOR</span><span className="inspector-context">{selected ? 'OBJECT' : 'SCENE'}</span></div>
