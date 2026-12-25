@@ -139,7 +139,6 @@ async function startWalking(colliders:ColliderEntry[]){
   await RAPIER.init()
   const {world,count}=buildWorld(colliders)
   const savedPosition=data.playerStart?.capsulePosition??data.playerStart?.position??[8,6,10]
-  const savedFeet:[number,number,number]=[savedPosition[0],savedPosition[1]-PLAYER.eyeHeight,savedPosition[2]]
   const spawn=count?resolveSpawn(world,count,savedPosition):{status:'no-colliders' as const,feet:null}
   canvas!.dataset.spawn=spawn.status
   if(!spawn.feet){
