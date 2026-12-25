@@ -31,8 +31,11 @@ interface EditorSnapshot {
   materials: Map<THREE.Mesh, THREE.Material | THREE.Material[]>
   materialValues: Map<THREE.Material, Record<string, unknown>>
 }
+export type ObjectSelection = { itemId: string; nodeId: string | null }
 export type Selection =
-  | { type: 'object'; itemId: string; nodeId: string | null }
+  | ({ type: 'object' } & ObjectSelection)
+  | { type: 'hotspots' }
+  | { type: 'hotspot'; id: string }
   | { type: 'light'; id: string }
   | { type: 'spawn' }
   | { type: 'camera'; id: 'camera-a' | 'camera-b' }
@@ -41,6 +44,7 @@ export type Selection =
 interface EditorState {
   items: SceneItem[]
   selection: Selection
+  multiSelection: ObjectSelection[]
   lights: LightRecord[]
   environment: EnvironmentSettings
   hotspots: TourHotspot[]
@@ -55,6 +59,7 @@ interface EditorState {
   physicsRevision: number
   addItem: (item: SceneItem) => void
   select: (selection: Selection) => void
+  selectObjects: (targets: ObjectSelection[]) => void
   replaceProject: (items: SceneItem[], lights: LightRecord[], environment: EnvironmentSettings, hotspots?: TourHotspot[], playerStart?: PlayerStart, projectName?: string, drawMode?: DrawMode, culling?: Culling) => void
   setProjectName: (name: string) => void
   setDrawMode: (mode: DrawMode) => void
@@ -231,7 +236,7 @@ const findNode = (items:SceneItem[],itemId:string,nodeId:string|null) => {
 }
 
 export const useEditor=create<EditorState>((set)=>({
-  items:[],selection:null,
+  items:[],selection:null,multiSelection:[],
   lights:[
     {id:'light-default',name:'Ambient Fill',kind:'ambient',color:'#ffffff',intensity:.7,position:[0,3,0],castShadow:false},
     {id:'light-sun',name:'Sun',kind:'directional',color:'#fff1dc',intensity:2.2,position:[5,8,4],castShadow:true}
@@ -241,13 +246,14 @@ export const useEditor=create<EditorState>((set)=>({
   projectName:DEFAULT_PROJECT_NAME,drawMode:'shaded',culling:{...DEFAULT_CULLING},
   past:[],future:[],pendingEdit:null,revision:0,physicsRevision:0,canUndo:false,canRedo:false,
   addItem:item=>set(s=>({...withHistory(s,{items:[...s.items,item],selection:{type:'object',itemId:item.id,nodeId:null}}),physicsRevision:s.physicsRevision+1})),
-  select:selection=>set({selection}),
-  replaceProject:(items,lights,environment,hotspots=[],playerStart=DEFAULT_PLAYER_START,projectName=DEFAULT_PROJECT_NAME,drawMode='shaded',culling=DEFAULT_CULLING)=>set(s=>({items,selection:null,lights,environment,hotspots:copyHotspots(hotspots),playerStart:copyPlayerStart(playerStart),projectName,drawMode,culling:{...culling},past:[],future:[],pendingEdit:null,revision:s.revision+1,physicsRevision:s.physicsRevision+1,canUndo:false,canRedo:false})),
+  select:selection=>set({selection,multiSelection:selection?.type==='object'?[{itemId:selection.itemId,nodeId:selection.nodeId}]:[]}),
+  selectObjects:targets=>{const unique=targets.filter((target,index)=>targets.findIndex(other=>other.itemId===target.itemId&&other.nodeId===target.nodeId)===index);const primary=unique[unique.length-1];set({selection:primary?{type:'object',...primary}:null,multiSelection:unique})},
+  replaceProject:(items,lights,environment,hotspots=[],playerStart=DEFAULT_PLAYER_START,projectName=DEFAULT_PROJECT_NAME,drawMode='shaded',culling=DEFAULT_CULLING)=>set(s=>({items,selection:null,multiSelection:[],lights,environment,hotspots:copyHotspots(hotspots),playerStart:copyPlayerStart(playerStart),projectName,drawMode,culling:{...culling},past:[],future:[],pendingEdit:null,revision:s.revision+1,physicsRevision:s.physicsRevision+1,canUndo:false,canRedo:false})),
   setProjectName:name=>set(s=>withHistory(s,{projectName:name})),
   setDrawMode:drawMode=>set(s=>drawMode===s.drawMode?s:withHistory(s,{drawMode})),
   setCulling:update=>set(s=>withHistory(s,{culling:update({...s.culling})})),
   setPlayerStart:update=>set(s=>({ ...withHistory(s,{playerStart:copyPlayerStart(update(copyPlayerStart(s.playerStart)))}), revision:s.revision+1 })),
-  addHotspot:hotspot=>set(s=>withHistory(s,{hotspots:[...s.hotspots,hotspot]})),
+  addHotspot:hotspot=>set(s=>({...withHistory(s,{hotspots:[...s.hotspots,hotspot],selection:{type:'hotspot',id:hotspot.id}}),multiSelection:[]})),
   updateHotspot:(id,patch)=>set(s=>withHistory(s,{hotspots:s.hotspots.map(h=>h.id===id?{...h,...patch}:h)})),
   removeHotspot:id=>set(s=>withHistory(s,{hotspots:s.hotspots.filter(h=>h.id!==id)})),
   toggleVisibility:id=>set(s=>{
@@ -282,7 +288,7 @@ export const useEditor=create<EditorState>((set)=>({
     const next=withHistory(s,{})
     if(node===item.object){
       const items=s.items.filter(entry=>entry.id!==itemId)
-      return {...next,items,selection:null,revision:s.revision+1,physicsRevision:s.physicsRevision+1}
+      return {...next,items,selection:null,multiSelection:[],revision:s.revision+1,physicsRevision:s.physicsRevision+1}
     }
     node.removeFromParent()
     return {...next,selection:null,revision:s.revision+1,physicsRevision:s.physicsRevision+1}
@@ -355,12 +361,12 @@ export const useEditor=create<EditorState>((set)=>({
   undo:()=>set(s=>{
     if(!s.past.length)return s
     const previous=s.past[s.past.length-1],current=capture(s)
-    return {...restore(previous,s.items),selection:null,pendingEdit:null,revision:s.revision+1,physicsRevision:s.physicsRevision+1,past:s.past.slice(0,-1),future:[current,...s.future].slice(0,50),canUndo:s.past.length>1,canRedo:true}
+    return {...restore(previous,s.items),selection:null,multiSelection:[],pendingEdit:null,revision:s.revision+1,physicsRevision:s.physicsRevision+1,past:s.past.slice(0,-1),future:[current,...s.future].slice(0,50),canUndo:s.past.length>1,canRedo:true}
   }),
   redo:()=>set(s=>{
     if(!s.future.length)return s
     const next=s.future[0],current=capture(s)
-    return {...restore(next,s.items),selection:null,pendingEdit:null,revision:s.revision+1,physicsRevision:s.physicsRevision+1,past:[...s.past,current].slice(-50),future:s.future.slice(1),canUndo:true,canRedo:s.future.length>1}
+    return {...restore(next,s.items),selection:null,multiSelection:[],pendingEdit:null,revision:s.revision+1,physicsRevision:s.physicsRevision+1,past:[...s.past,current].slice(-50),future:s.future.slice(1),canUndo:true,canRedo:s.future.length>1}
   }),
   beginEdit:()=>set(s=>s.pendingEdit?s:{pendingEdit:capture(s)}),
   endEdit:()=>set(s=>{
