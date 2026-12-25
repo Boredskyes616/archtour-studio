@@ -67,7 +67,7 @@ const withHistory = (state: EditorState, next: Partial<EditorState>) => ({
   canRedo: false
 })
 
-export const useEditor = create<EditorState>((set, get) => ({
+export const useEditor = create<EditorState>((set) => ({
   items: [], selectedId: null,
   lights: [
     { id: 'light-default', name: 'Ambient Fill', kind: 'ambient', color: '#ffffff', intensity: .7, position: [0,3,0], castShadow: false },
