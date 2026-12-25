@@ -25,24 +25,28 @@ export function normalizeOpaqueBlendMaterials(root: THREE.Object3D) {
     const mesh = object as THREE.Mesh
     if (!mesh.isMesh || !mesh.material) return
     const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material]
-    const hasVertexAlpha = Boolean(mesh.geometry.getAttribute('color')?.itemSize >= 4)
+    const hasVertexAlpha = (mesh.geometry.getAttribute('color')?.itemSize ?? 0) >= 4
 
     for (const material of materials) {
-      const standard = material as THREE.MeshStandardMaterial & {
+      // GLTFLoader maps glTF baseColorFactor alpha to Material.opacity. The base
+      // Material type intentionally does not expose texture slots or color factors,
+      // so inspect the optional properties through a narrow structural type.
+      const materialWithAlphaSources = material as THREE.Material & {
+        map?: THREE.Texture | null
+        alphaMap?: THREE.Texture | null
         transmission?: number
         alphaHash?: boolean
       }
-      const color = (material as THREE.MeshBasicMaterial).color
+
       const safeForThisUse =
         material.transparent &&
         material.opacity >= 1 &&
         material.alphaTest <= 0 &&
-        !material.alphaMap &&
-        !material.map &&
+        !materialWithAlphaSources.alphaMap &&
+        !materialWithAlphaSources.map &&
         !hasVertexAlpha &&
-        (!color || color.getAlpha() >= 1) &&
-        !(standard.transmission && standard.transmission > 0) &&
-        !standard.alphaHash
+        !(materialWithAlphaSources.transmission && materialWithAlphaSources.transmission > 0) &&
+        !materialWithAlphaSources.alphaHash
 
       uses.set(material, (uses.get(material) ?? true) && safeForThisUse)
     }
