@@ -7,7 +7,7 @@ import { IconButton } from '../ui/controls'
 import Menu, { type MenuEntry } from '../ui/Menu'
 
 type ObjectTarget = { itemId:string; nodeId:string|null }
-type ContextState = ObjectTarget & { x:number; y:number }
+type ContextState = ObjectTarget & { x:number; y:number; priorSelection?:ObjectTarget }
 
 function TreeRow({ depth, icon, name, selected, hidden, expandable, expanded, onToggle, onSelect, onVisibility, visible, onContextMenu, onRename }: {
   depth:number; icon:ReactNode; name:string; selected:boolean; hidden?:boolean
@@ -48,7 +48,7 @@ export default function HierarchyPanel({addEntries,onImport,showPlayer,onToggleP
   const showContext=(event:React.MouseEvent,target:ObjectTarget)=>{event.preventDefault();event.stopPropagation();select({type:'object',...target});setContext({ ...target,x:Math.min(event.clientX,window.innerWidth-210),y:Math.min(event.clientY,window.innerHeight-250) })}
   const getTargetNode=(target:ObjectTarget)=>{const item=items.find(entry=>entry.id===target.itemId);return item?(target.nodeId?item.object.getObjectByProperty('uuid',target.nodeId):item.object):null}
   const contextNode=context?getTargetNode(context):null
-  const selectedTarget=selection?.type==='object'?selection:null
+  const selectedTarget=context?.priorSelection??null
   const canParent=context?.nodeId!==null&&!!context&&!!selectedTarget&&selectedTarget.itemId===context.itemId&&selectedTarget.nodeId!==context.nodeId&&!!getTargetNode(selectedTarget)
   const closeContext=()=>setContext(null)
 
