@@ -25,7 +25,7 @@ export interface EnvironmentSettings {
   sourceData?: Uint8Array
   sourceFileName?: string
 }
-export interface ProjectDocument {
+export type HotspotAction = 'info' | 'url'\nexport interface TourHotspot { id:string; objectId:string; title:string; description:string; action:HotspotAction; url?:string; position:[number,number,number] }\n\nexport interface ProjectDocument {
   schemaVersion: 1; name: string
   objects: Array<{ id: string; name: string; visible: boolean; collider?: SceneItem['collider'] }>
   lights: LightRecord[]

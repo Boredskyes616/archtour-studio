@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import type { SceneItem, LightRecord, EnvironmentSettings, ColliderKind } from './types'
+import type { SceneItem, LightRecord, EnvironmentSettings, ColliderKind, TourHotspot } from './types'
 
 interface ObjectTransform {
   position: [number, number, number]
@@ -22,7 +22,7 @@ interface EditorState {
   pendingTransform: EditorSnapshot | null
   addItem: (item: SceneItem) => void
   select: (id: string | null) => void
-  replaceProject: (items: SceneItem[], lights: LightRecord[], environment: EnvironmentSettings) => void
+  replaceProject: (items: SceneItem[], lights: LightRecord[], environment: EnvironmentSettings, hotspots?: TourHotspot[]) => void\n  addHotspot: (hotspot:TourHotspot) => void\n  updateHotspot: (id:string, patch:Partial<TourHotspot>) => void\n  removeHotspot: (id:string) => void
   toggleVisibility: (id: string) => void
   setCollider: (id: string, kind: ColliderKind, enabled: boolean) => void
   addLight: (light: LightRecord) => void
@@ -36,7 +36,7 @@ interface EditorState {
   canRedo: boolean
 }
 
-const capture = (state: Pick<EditorState, 'items' | 'lights' | 'environment'>): EditorSnapshot => {
+const capture = (state: Pick<EditorState, 'items' | 'lights' | 'environment' | 'hotspots'>): EditorSnapshot => {
   const transforms: Record<string, ObjectTransform> = {}
   for (const item of state.items) {
     const p = item.object.position, q = item.object.quaternion, s = item.object.scale
@@ -46,7 +46,7 @@ const capture = (state: Pick<EditorState, 'items' | 'lights' | 'environment'>): 
       scale: [s.x, s.y, s.z]
     }
   }
-  return { items: [...state.items], lights: state.lights.map(light => ({ ...light, position: [...light.position] as [number, number, number] })), environment: { ...state.environment }, transforms }
+  return { items: [...state.items], lights: state.lights.map(light => ({ ...light, position: [...light.position] as [number, number, number] })), environment: { ...state.environment }, hotspots:state.hotspots.map(h=>({...h,position:[...h.position] as [number,number,number]})), transforms }
 }
 const restore = (snapshot: EditorSnapshot) => {
   for (const item of snapshot.items) {
@@ -58,7 +58,7 @@ const restore = (snapshot: EditorSnapshot) => {
     }
     item.object.visible = item.visible
   }
-  return { items: [...snapshot.items], lights: snapshot.lights.map(light => ({ ...light, position: [...light.position] as [number, number, number] })), environment: { ...snapshot.environment } }
+  return { items: [...snapshot.items], lights: snapshot.lights.map(light => ({ ...light, position: [...light.position] as [number, number, number] })), environment: { ...snapshot.environment }, hotspots:snapshot.hotspots.map(h=>({...h,position:[...h.position] as [number,number,number]})) }
 }
 const withHistory = (state: EditorState, next: Partial<EditorState>) => ({
   ...next,
@@ -74,11 +74,11 @@ export const useEditor = create<EditorState>((set) => ({
     { id: 'light-default', name: 'Ambient Fill', kind: 'ambient', color: '#ffffff', intensity: .7, position: [0,3,0], castShadow: false },
     { id: 'light-sun', name: 'Sun', kind: 'directional', color: '#fff1dc', intensity: 2.2, position: [5,8,4], castShadow: true }
   ],
-  environment: { name: 'Default environment', backgroundVisible: false, intensity: 1, rotation: 0 },
+  environment: { name: 'Default environment', backgroundVisible: false, intensity: 1, rotation: 0 },\n  hotspots: [],
   past: [], future: [], pendingTransform: null, canUndo: false, canRedo: false,
   addItem: item => set(s => ({ ...withHistory(s, { items: [...s.items, item], selectedId: item.id }) })),
   select: id => set({ selectedId: id }),
-  replaceProject: (items, lights, environment) => set({ items, selectedId: null, lights, environment, past: [], future: [], pendingTransform: null, canUndo: false, canRedo: false }),
+  replaceProject: (items, lights, environment, hotspots=[]) => set({ items, selectedId: null, lights, environment, hotspots, past: [], future: [], pendingTransform: null, canUndo: false, canRedo: false }),\n  addHotspot: hotspot => set(s => withHistory(s,{hotspots:[...s.hotspots,hotspot]})),\n  updateHotspot: (id,patch) => set(s => withHistory(s,{hotspots:s.hotspots.map(h=>h.id===id?{...h,...patch}:h)})),\n  removeHotspot: id => set(s => withHistory(s,{hotspots:s.hotspots.filter(h=>h.id!==id)})),
   toggleVisibility: id => set(s => {
     const items = s.items.map(item => {
       if (item.id !== id) return item

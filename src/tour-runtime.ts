@@ -8,13 +8,13 @@ import { RectAreaLightUniformsLib } from 'three/addons/lights/RectAreaLightUnifo
 type TourData = {
   title:string
   models:Array<{name:string;visible:boolean;data:string}>
-  lights:Array<{kind:string;color:string;intensity:number;position:[number,number,number];distance?:number;angle?:number;width?:number;height?:number}>
+  lights:Array<{kind:string;color:string;intensity:number;position:[number,number,number];distance?:number;angle?:number;width?:number;height?:number}>\n  hotspots?:Array<{id:string;title:string;description:string;action:'info'|'url';url?:string;position:[number,number,number]}>
   environment?:{backgroundVisible:boolean;intensity:number;rotation:number;name?:string;data?:string;extension?:string}
 }
 const dataElement=document.getElementById('tour-data')
 const data=JSON.parse(dataElement?.textContent||'{}') as TourData
 const canvas=document.querySelector<HTMLCanvasElement>('#tour-canvas')
-const loading=document.querySelector<HTMLElement>('#tour-loading')
+const loading=document.querySelector<HTMLElement>('#tour-loading')\nconst hotspotLayer=document.querySelector<HTMLElement>('#tour-hotspots')
 const errorPanel=document.querySelector<HTMLElement>('#tour-error')
 if(!canvas) throw new Error('Tour canvas is missing')
 const renderer=new THREE.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'})
@@ -76,7 +76,7 @@ async function start() {
       scene.add(gltf.scene)
     }
     if(loading) loading.remove()
-    const bounds=new THREE.Box3().setFromObject(scene)
+    ;(window as any).__tourMarkers=markers\n    const bounds=new THREE.Box3().setFromObject(scene)
     if(!bounds.isEmpty()){
       const center=bounds.getCenter(new THREE.Vector3())
       const size=bounds.getSize(new THREE.Vector3())
@@ -95,5 +95,5 @@ async function start() {
 }
 const resize=()=>{camera.aspect=window.innerWidth/window.innerHeight;camera.updateProjectionMatrix();renderer.setSize(window.innerWidth,window.innerHeight)}
 window.addEventListener('resize',resize)
-renderer.setAnimationLoop(()=>{controls.update();renderer.render(scene,camera)})
+renderer.setAnimationLoop(()=>{controls.update();for(const item of (window as any).__tourMarkers||[]){item.vector.project(camera);const visible=item.vector.z>-1&&item.vector.z<1;item.marker.style.display=visible?'block':'none';item.marker.style.left=((item.vector.x*.5+.5)*window.innerWidth)+'px';item.marker.style.top=((-item.vector.y*.5+.5)*window.innerHeight)+'px'}});(window as any).__tourMarkers=undefined
 void start()
