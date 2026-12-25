@@ -159,5 +159,6 @@ function SceneContents({mode,snap,drawMode,culling}:{mode:'translate'|'rotate'|'
   </>
 }
 export default function SceneViewport({onRendererReady,mode,snap,drawMode,culling}:{onRendererReady:(renderer:THREE.WebGLRenderer)=>void;mode:'translate'|'rotate'|'scale';snap:boolean;drawMode:'shaded'|'wireframe'|'depth'|'normals';culling:{frustum:boolean;side:'front'|'back'|'double';depthTest:boolean;depthWrite:boolean}}) {
-  return <div className="viewport"><Canvas onCreated={({gl})=>onRendererReady(gl)} shadows camera={{position:[8,6,10],fov:45}} gl={{antialias:true,powerPreference:'high-performance'}}><SceneContents mode={mode} snap={snap} drawMode={drawMode} culling={culling}/></Canvas><div className="viewport-hint">Drag to orbit <span>·</span> Right-drag to pan <span>·</span> Scroll to zoom</div></div>
+  const select = useEditor(state => state.select)
+  return <div className="viewport"><Canvas onPointerMissed={() => select(null)} onCreated={({gl})=>onRendererReady(gl)} shadows camera={{position:[8,6,10],fov:45}} gl={{antialias:true,powerPreference:'high-performance'}}><SceneContents mode={mode} snap={snap} drawMode={drawMode} culling={culling}/></Canvas><div className="viewport-hint">Drag to orbit <span>·</span> Right-drag to pan <span>·</span> Scroll to zoom</div></div>
 }
