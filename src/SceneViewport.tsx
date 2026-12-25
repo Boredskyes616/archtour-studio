@@ -18,6 +18,7 @@ RectAreaLightUniformsLib.init()
 
 export type Tool = 'select' | 'translate' | 'rotate' | 'scale'
 export type CameraView = 'perspective' | 'top' | 'front' | 'right' | 'frame' | 'spawn'
+export type ViewportCameraMode = 'editor' | 'preview'
 export interface ViewportApi {
   view: (view: CameraView) => void
   currentView: () => PlayerStart
@@ -219,8 +220,7 @@ function DrawModeSetup({mode}:{mode:DrawMode}) {
   return null
 }
 /** Exposes camera actions to the toolbar and inspector, which live outside the canvas. */
-function CameraRig({ onReady, playerStart }: { onReady: (api: ViewportApi) => void; playerStart: PlayerStart }) {
-  const camera = useThree(s => s.camera)
+function CameraRig({ onReady, playerStart, camera }: { onReady: (api: ViewportApi) => void; playerStart: PlayerStart; camera: THREE.PerspectiveCamera }) {
   const items = useEditor(s => s.items)
   const clipCamera = camera as THREE.PerspectiveCamera
   useFrame(() => {
@@ -285,11 +285,13 @@ interface ViewportProps {
   playerStart: PlayerStart
   spawn: EditorSpawn | null
   showPlayer: boolean
+  cameraMode: ViewportCameraMode
+  setCameraMode: (mode: ViewportCameraMode) => void
   setPlayerStart: (update: (value: PlayerStart) => PlayerStart) => void
   onRendererReady: (renderer: THREE.WebGLRenderer) => void
   onReady: (api: ViewportApi) => void
 }
-function SceneContents({tool,snap,drawMode,culling,showGrid,showAxes,playerStart,spawn,showPlayer,setPlayerStart,onReady}: ViewportProps) {
+function SceneContents({tool,snap,drawMode,culling,showGrid,showAxes,playerStart,spawn,showPlayer,cameraMode,setPlayerStart,onReady}: ViewportProps) {
   const items = useEditor(s => s.items), lights = useEditor(s => s.lights)
   const colliderEntries = collectColliderEntries(items)
   const selection = useEditor(s => s.selection)
@@ -297,8 +299,45 @@ function SceneContents({tool,snap,drawMode,culling,showGrid,showAxes,playerStart
   const item = selection?.type === 'object' ? items.find(i => i.id === selection.itemId) : undefined
   const node = item && (selection?.type === 'object' && selection.nodeId ? item.object.getObjectByProperty('uuid', selection.nodeId) : item.object)
   const {beginEdit,endEdit} = useEditor.getState()
+  const setThree = useThree(s => s.set)
+  const editorCamera = useThree(s => s.camera) as THREE.PerspectiveCamera
+  const secondCamera = useMemo(() => {
+    const camera = new THREE.PerspectiveCamera(45, 1, .08, 5000)
+    camera.position.copy(editorCamera.position)
+    camera.quaternion.copy(editorCamera.quaternion)
+    camera.up.copy(editorCamera.up)
+    camera.name = 'Camera B'
+    return camera
+  }, [editorCamera])
+  editorCamera.name = 'Camera A'
+  const roles = playerStart.cameraRoles ?? { firstPerson:'camera-a' as const, thirdPerson:'camera-b' as const }
+  const firstPersonCamera = roles.firstPerson === 'camera-a' ? editorCamera : secondCamera
+  const thirdPersonCamera = roles.thirdPerson === 'camera-a' ? editorCamera : secondCamera
+  const playerCameraRig = useMemo(() => new THREE.Group(), [])
   const [playerCapsuleObject, setPlayerCapsuleObject] = useState<THREE.Group | null>(null)
+  useEffect(() => {
+    const probe = playerStart.capsulePosition ?? playerStart.position
+    const feet = spawn?.feet ?? [probe[0], probe[1] - PLAYER.eyeHeight, probe[2]]
+    const look = new THREE.Vector3(...playerStart.target).sub(new THREE.Vector3(...playerStart.position))
+    const yaw = Math.atan2(-look.x, -look.z)
+    const pitch = Math.atan2(look.y, Math.hypot(look.x, look.z))
+    playerCameraRig.position.set(feet[0], feet[1], feet[2])
+    playerCameraRig.rotation.order = 'YXZ'
+    playerCameraRig.rotation.set(pitch, yaw, 0)
+    playerCameraRig.add(firstPersonCamera)
+    firstPersonCamera.position.set(0, PLAYER.eyeHeight, 0)
+    firstPersonCamera.rotation.set(0, 0, 0)
+    firstPersonCamera.rotation.order = 'YXZ'
+    firstPersonCamera.updateProjectionMatrix()
+    return () => { firstPersonCamera.removeFromParent() }
+  }, [playerCameraRig, firstPersonCamera, playerStart, spawn])
+  useEffect(() => {
+    const active = cameraMode === 'preview' ? firstPersonCamera : thirdPersonCamera
+    setThree({ camera: active })
+    return () => { setThree({ camera: thirdPersonCamera }) }
+  }, [cameraMode, firstPersonCamera, thirdPersonCamera, setThree])
   return <>
+    <primitive object={playerCameraRig}/>
     <color attach="background" args={[BACKGROUND]}/>
     <EnvironmentSetup mode={drawMode}/>
     <DrawModeSetup mode={drawMode}/>
@@ -322,8 +361,8 @@ function SceneContents({tool,snap,drawMode,culling,showGrid,showAxes,playerStart
     <Physics gravity={[0,-PLAYER.gravity,0]} debug={colliderEntries.length>0}>{colliderEntries.map((entry,index)=><ColliderBody key={`${entry.root.uuid}:${index}`} entry={entry}/>)}</Physics>
     {node && <SelectionBounds object={node}/>}
     {node && node.parent && tool !== 'select' && <TransformControls key={node.uuid} object={node} mode={tool} size={.85} translationSnap={snap?0.25:undefined} rotationSnap={snap?Math.PI/12:undefined} scaleSnap={snap?0.1:undefined} onMouseDown={beginEdit} onMouseUp={endEdit}/>}
-    <OrbitControls makeDefault/>
-    <CameraRig onReady={onReady} playerStart={playerStart}/>
+    <OrbitControls makeDefault camera={thirdPersonCamera} enabled={cameraMode === 'editor'}/>
+    <CameraRig onReady={onReady} playerStart={playerStart} camera={thirdPersonCamera}/>
     <GizmoHelper alignment="bottom-right" margin={[52,56]}>
       <group scale={.7}><GizmoViewport axisColors={['#e0605a','#7fb35a','#5a8fe0']} labelColor="#111"/></group>
     </GizmoHelper>
