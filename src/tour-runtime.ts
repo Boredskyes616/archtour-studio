@@ -48,7 +48,11 @@ async function loadEnvironment(){
   const env=data.environment
   if(!env?.data)return
   const buffer=decodeBase64(env.data)
-  const texture=env.extension?.toLowerCase()==='.exr'?new EXRLoader().parse(buffer):new RGBELoader().parse(buffer)
+  const blob=new Blob([buffer])
+  const url=URL.createObjectURL(blob)
+  let texture:THREE.Texture
+  try { texture=env.extension?.toLowerCase()==='.exr'?await new EXRLoader().loadAsync(url):await new RGBELoader().loadAsync(url) }
+  finally { URL.revokeObjectURL(url) }
   texture.mapping=THREE.EquirectangularReflectionMapping
   texture.colorSpace=THREE.LinearSRGBColorSpace
   const pmrem=new THREE.PMREMGenerator(renderer),target=pmrem.fromEquirectangular(texture)
