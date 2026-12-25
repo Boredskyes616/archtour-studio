@@ -59,7 +59,7 @@ function ObjectInspector({ item, node, onCreateHotspot }: { item: SceneItem; nod
       {(() => { const setting = (node.userData.archtourCollider as {enabled?:boolean;kind?:ColliderKind}|undefined) ?? (isRoot ? item.collider : undefined); const enabled = !!setting?.enabled; const kind = setting?.kind ?? 'trimesh'; return <Section title="Collider" meta={enabled ? 'On' : 'Off'} defaultOpen={enabled}>
         <Toggle label="Enable collider on this object" checked={enabled} onChange={value => setNodeCollider(item.id,node,kind,value)}/>
         {enabled && <Row label="Shape"><Select label="Collider shape" value={kind} options={COLLIDERS} onChange={value => setNodeCollider(item.id,node,value,true)}/></Row>}
-        <p className="hint">Collider applies only to this hierarchy object and its descendants. Select a mesh in the hierarchy to configure it individually. Triangle mesh is recommended for architectural surfaces.</p>
+        <p className="hint">This object and its descendants use this collider. Enable a collider on an individual mesh to replace any ancestor collider. Triangle mesh is recommended for architectural surfaces.</p>
       </Section> })()}
       {isRoot && <>
 
