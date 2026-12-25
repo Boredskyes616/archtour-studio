@@ -107,11 +107,11 @@ export async function buildTourHtml({name,items,lights,environment,hotspots,play
 
 function tourZipFileName(name: string) {
   const base = name.trim()
-    .replace(/[<>:"/\\|?*\\u0000-\\u001f]/g, '-')
+    .replace(/[<>:"/\\|?*\u0000-\u001f]/g, '-')
     .replace(/[. ]+$/g, '')
-    .replace(/\\s+/g, ' ')
+    .replace(/\s+/g, ' ')
     .slice(0, 100) || 'architectural-tour'
-  return base.toLowerCase().endsWith('.zip') ? base : `${base}.zip`
+  return base.toLowerCase().endsWith('.zip') ? base : \`\${base}.zip\`
 }
 
 export async function exportTourZip(scene: SceneData) {
