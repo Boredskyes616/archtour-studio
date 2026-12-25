@@ -189,7 +189,7 @@ function SelectionBounds({ object }: { object: THREE.Object3D }) {
 }
 
 function ColliderBody({entry}:{entry:ColliderEntry}) {
-  const revision = useEditor(s => s.pendingEdit ? -1 : s.revision)
+  const revision = useEditor(s => s.pendingEdit ? -1 : s.physicsRevision)
   const shape = useMemo(() => colliderShape(entry.root, entry.kind), [entry, revision])
   if (!shape) return null
   // Debug outline of exactly what the tour collides with.
@@ -482,7 +482,7 @@ function SceneContents({tool,snap,drawMode,culling,showGrid,showAxes,playerStart
   const items = useEditor(s => s.items), lights = useEditor(s => s.lights)
   // Collider metadata on nested meshes can change without replacing the items array.
   // Subscribe to the editor revision so the preview and walking world rebuild together.
-  const colliderRevision = useEditor(s => s.revision)
+  const colliderRevision = useEditor(s => s.physicsRevision)
   const colliderEntries = useMemo(() => collectColliderEntries(items), [items, colliderRevision])
   const selection = useEditor(s => s.selection)
   const item = selection?.type === 'object' ? items.find(i => i.id === selection.itemId) : undefined
