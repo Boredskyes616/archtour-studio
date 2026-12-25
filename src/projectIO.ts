@@ -193,9 +193,8 @@ export async function saveProjectArchive(
     })
   }
   if (handle) {
-    let permission = await handle.queryPermission({mode:'readwrite'})
-    if (permission !== 'granted') permission = await handle.requestPermission({mode:'readwrite'})
-    if (permission !== 'granted') throw new Error('Write permission was not granted. Use Save As to choose the project file again.')
+    // The Save picker grants write access. Reuse that grant on subsequent saves;
+    // never trigger a permission prompt for an ordinary Save operation.
   } else if (options.saveAs) {
     await persistProjectHandle(null)
   }
