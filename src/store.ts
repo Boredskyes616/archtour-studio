@@ -217,7 +217,7 @@ export const useEditor=create<EditorState>((set)=>({
     const {item,node}=findNode(s.items,itemId,nodeId)
     if(!item||!node||node===item.object)return s
     const target=targetNodeId?item.object.getObjectByProperty('uuid',targetNodeId):item.object
-    if(!target||target===node||node.getObjectById(target.id))return s
+    if(!target||target===node||node.parent===target||node.getObjectById(target.id))return s
     const next=withHistory(s,{})
     node.updateWorldMatrix(true,false)
     target.updateWorldMatrix(true,false)
