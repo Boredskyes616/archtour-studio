@@ -463,7 +463,10 @@ function FirstPersonControls({ camera, enabled, playerObject, playerStart, setPl
 }
 function SceneContents({tool,snap,drawMode,culling,showGrid,showAxes,playerStart,spawn,showPlayer,cameraMode,setPlayerStart,onReady}: ViewportProps) {
   const items = useEditor(s => s.items), lights = useEditor(s => s.lights)
-  const colliderEntries = useMemo(() => collectColliderEntries(items), [items])
+  // Collider metadata on nested meshes can change without replacing the items array.
+  // Subscribe to the editor revision so the preview and walking world rebuild together.
+  const colliderRevision = useEditor(s => s.revision)
+  const colliderEntries = useMemo(() => collectColliderEntries(items), [items, colliderRevision])
   const selection = useEditor(s => s.selection)
   const item = selection?.type === 'object' ? items.find(i => i.id === selection.itemId) : undefined
   const node = item && (selection?.type === 'object' && selection.nodeId ? item.object.getObjectByProperty('uuid', selection.nodeId) : item.object)
