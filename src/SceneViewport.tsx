@@ -322,6 +322,7 @@ function SceneContents({tool,snap,drawMode,culling,showGrid,showAxes,playerStart
     const yaw = Math.atan2(-look.x, -look.z)
     const pitch = Math.atan2(look.y, Math.hypot(look.x, look.z))
     playerCameraRig.position.set(feet[0], feet[1], feet[2])
+    playerCameraRig.rotation.order = 'YXZ'
     playerCameraRig.rotation.set(pitch, yaw, 0)
     playerCameraRig.add(firstPersonCamera)
     firstPersonCamera.position.set(0, PLAYER.eyeHeight, 0)
