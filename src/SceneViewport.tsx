@@ -446,10 +446,10 @@ function SceneContents({tool,snap,drawMode,culling,showGrid,showAxes,playerStart
   const [playerCapsuleObject, setPlayerCapsuleObject] = useState<THREE.Group | null>(null)
   const orbitControlsRef = useRef<any>(null)
   const capsuleProbe = playerStart.capsulePosition ?? playerStart.position
-  const playerFeet: [number, number, number] = spawn?.feet ?? [capsuleProbe[0], capsuleProbe[1] - PLAYER.eyeHeight, capsuleProbe[2]]
-  useFrame(() => {
-    if (cameraMode === 'preview') firstPersonCamera.position.set(playerFeet[0], playerFeet[1] + PLAYER.eyeHeight, playerFeet[2])
-  })
+  const playerFeet = useMemo<[number, number, number]>(
+    () => spawn?.feet ?? [capsuleProbe[0], capsuleProbe[1] - PLAYER.eyeHeight, capsuleProbe[2]],
+    [spawn?.feet, capsuleProbe]
+  )
   useEffect(() => {
     const active = cameraMode === 'preview' ? firstPersonCamera : thirdPersonCamera
     setThree({ camera: active })
@@ -464,7 +464,7 @@ function SceneContents({tool,snap,drawMode,culling,showGrid,showAxes,playerStart
     <Suspense fallback={null}>{lights.map(light => <LightObject key={light.id} light={light}/>)}</Suspense>
     {lights.map(light => <LightHandle key={light.id} light={light} tool={tool} snap={snap}/>)}
     <SpawnMarker playerStart={playerStart}/>
-    <PlayerCapsule feet={playerFeet} visible={showPlayer || selection?.type === 'spawn'} onObjectReady={setPlayerCapsuleObject}/>
+    <PlayerCapsule feet={playerFeet} preservePosition={cameraMode === 'preview'} visible={showPlayer || selection?.type === 'spawn'} onObjectReady={setPlayerCapsuleObject}/>
     {selection?.type === 'spawn' && playerCapsuleObject && tool !== 'select' && <TransformControls
       object={playerCapsuleObject} mode="translate" size={.9}
       translationSnap={snap ? .25 : undefined}
