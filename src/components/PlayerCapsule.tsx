@@ -1,14 +1,14 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react'
 import * as THREE from 'three'
 import type { ThreeEvent } from '@react-three/fiber'
-import { PLAYER, capsuleHalfHeight } from '../player'
+import { PLAYER, normalizePlayerDimensions, playerEyeHeight, playerHalfHeight, playerRadius, type PlayerDimensions } from '../player'
 import { useEditor } from '../store'
 
 const ACCENT = '#ff6a3d'
 
 /** Profile arcs and rings, so the shape reads as a capsule from any angle. Origin is at the feet. */
-function outlinePoints() {
-  const { radius: r, height } = PLAYER
+function outlinePoints(dimensions: PlayerDimensions) {
+  const height = dimensions.height, r = dimensions.width / 2, eyeHeight = playerEyeHeight(dimensions)
   const points: THREE.Vector3[] = []
   const segment = (a: THREE.Vector3, b: THREE.Vector3) => points.push(a, b)
   const ring = (y: number, radius: number) => {
@@ -17,7 +17,7 @@ function outlinePoints() {
       segment(at(i), at(i + 1))
     }
   }
-  ring(r, r); ring(height - r, r); ring(PLAYER.eyeHeight, r)
+  ring(r, r); ring(height - r, r); ring(eyeHeight, r)
   for (const [x, z] of [[1,0],[-1,0],[0,1],[0,-1]]) {
     segment(new THREE.Vector3(x * r, r, z * r), new THREE.Vector3(x * r, height - r, z * r))
     for (let i = 0; i < 10; i++) {
@@ -31,8 +31,10 @@ function outlinePoints() {
 }
 
 /** Editor-only. It is not part of any imported model, so it never reaches project files or tours. */
-export default function PlayerCapsule({ feet, onObjectReady, visible = true, preservePosition = false, children }: { feet: [number, number, number]; onObjectReady?: (object: THREE.Group | null) => void; visible?: boolean; preservePosition?: boolean; children?: ReactNode }) {
+export default function PlayerCapsule({ feet, onObjectReady, visible = true, preservePosition = false, dimensions: rawDimensions, children }: { feet: [number, number, number]; onObjectReady?: (object: THREE.Group | null) => void; visible?: boolean; preservePosition?: boolean; dimensions?: Partial<PlayerDimensions>; children?: ReactNode }) {
   const selected = useEditor(s => s.selection?.type === 'spawn')
+  const dimensions = normalizePlayerDimensions(rawDimensions)
+  const radius = playerRadius(dimensions), halfHeight = playerHalfHeight(dimensions)
   const groupRef = useRef<THREE.Group | null>(null)
   const initialized = useRef(false)
   const setGroupRef = useCallback((group: THREE.Group | null) => {
@@ -51,16 +53,16 @@ export default function PlayerCapsule({ feet, onObjectReady, visible = true, pre
     // Keep this appearance in the wireframe, depth and normals modes.
     body.allowOverride = false
     lines.allowOverride = false
-    return { body, lines, outline: new THREE.BufferGeometry().setFromPoints(outlinePoints()) }
-  }, [])
+    return { body, lines, outline: new THREE.BufferGeometry().setFromPoints(outlinePoints(dimensions)) }
+  }, [dimensions.width, dimensions.height])
   useEffect(() => () => { body.dispose(); lines.dispose(); outline.dispose() }, [body, lines, outline])
   body.opacity = selected ? .32 : .18
   lines.opacity = selected ? .9 : .45
   return <group ref={setGroupRef}>
     {children}
-    <mesh visible={visible} position={[0, PLAYER.height / 2, 0]} material={body} renderOrder={10}
+    <mesh visible={visible} position={[0, dimensions.height / 2, 0]} material={body} renderOrder={10}
       onClick={(e: ThreeEvent<MouseEvent>) => { if (e.delta < 4) { e.stopPropagation(); useEditor.getState().select({ type: 'spawn' }) } }}>
-      <capsuleGeometry args={[PLAYER.radius, capsuleHalfHeight * 2, 8, 32]}/>
+      <capsuleGeometry args={[radius, halfHeight * 2, 8, 32]}/>
     </mesh>
     <lineSegments visible={visible} geometry={outline} material={lines} renderOrder={11} raycast={() => null}/>
   </group>
