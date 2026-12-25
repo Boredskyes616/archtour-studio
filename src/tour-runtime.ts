@@ -162,11 +162,21 @@ async function start(){
   try{
     await loadEnvironment()
     const loader=new GLTFLoader()
-    const colliders:ColliderEntry[]=[];for(const model of data.models||[]){const gltf=await loader.parseAsync(decodeBase64(model.data),'');gltf.scene.name=model.name;gltf.scene.visible=model.visible;applyHiddenNodes(gltf.scene);scene.add(gltf.scene)
-      // The saved GLB wraps the model in a scene; collide with the same root the editor uses.
+    const colliders:ColliderEntry[]=[]
+    for(const model of data.models||[]){
+      const gltf=await loader.parseAsync(decodeBase64(model.data),'')
+      gltf.scene.name=model.name
+      gltf.scene.visible=model.visible
+      applyHiddenNodes(gltf.scene)
+      scene.add(gltf.scene)
+      // The GLB carries each hierarchy node's archtourCollider in glTF extras.
       const root=gltf.scene.children.length===1?gltf.scene.children[0]:gltf.scene
       if(data.culling)applyCulling(root,data.culling)
-      if(model.visible&&model.collider)colliders.push({root,kind:model.collider})}
+      colliders.push(...collectColliderEntries([{
+        id:crypto.randomUUID(),name:model.name,object:root,visible:model.visible,
+        collider:model.collider?{enabled:true,kind:model.collider,isStatic:true}:undefined,
+      }]))
+    }
     for(const hotspot of data.hotspots||[]){
       if(!hotspotLayer)continue
       const marker=document.createElement('button');marker.className='tour-hotspot';marker.type='button';marker.textContent=hotspot.title||'Info'
