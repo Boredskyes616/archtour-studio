@@ -1,7 +1,7 @@
 /** Visitor physics, shared by the editor (spawn placement, debug shapes) and the tour runtime. */
 import RAPIER from '@dimforge/rapier3d-compat'
 import * as THREE from 'three'
-import { PLAYER, playerHalfHeight, playerRadius, jumpSpeed, type PlayerDimensions } from './player'
+import { PLAYER, playerHalfHeight, playerRadius, normalizePlayerDimensions, jumpSpeed, type PlayerDimensions } from './player'
 import type { ColliderKind, SceneItem } from './types'
 
 type V3 = [number, number, number]
@@ -158,9 +158,10 @@ export interface PlayerInput { x: number; z: number; jump: boolean }
  * rotate or be bounced by the solver; gravity and jumping are integrated here.
  */
 export function createPlayer(world: RAPIER.World, spawnFeet: V3, dimensions?: Partial<PlayerDimensions>) {
-  const radius = playerRadius(dimensions)
-  const halfHeight = playerHalfHeight(dimensions)
-  const centerOffset = (dimensions?.height ?? PLAYER.height) / 2
+  const normalized = normalizePlayerDimensions(dimensions)
+  const radius = playerRadius(normalized)
+  const halfHeight = playerHalfHeight(normalized)
+  const centerOffset = normalized.height / 2
   const spawn = { x: spawnFeet[0], y: spawnFeet[1] + centerOffset, z: spawnFeet[2] }
   const body = world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(spawn.x, spawn.y, spawn.z).lockRotations())
   const collider = world.createCollider(RAPIER.ColliderDesc.capsule(halfHeight, radius), body)
