@@ -123,7 +123,8 @@ export default function App() {
       if (project.format !== 'archtour-project' || project.schemaVersion !== 1) throw new Error('Unsupported project format')
       if (!renderer) throw new Error('3D renderer is still initializing. Please retry in a moment.')
       const {loader,dispose} = createGLTFLoader(renderer)
-      const loaded = await Promise.all(project.objects.map(async (record: any) => {
+      let loaded
+      try { loaded = await Promise.all(project.objects.map(async (record: any) => {
         if (!record.assetPath || !archive[record.assetPath]) throw new Error(`Missing model asset for ${record.name}`)
         const bytes = archive[record.assetPath]
         const modelBuffer = bytes.slice().buffer as ArrayBuffer
@@ -135,8 +136,7 @@ export default function App() {
         object.scale.fromArray(record.transform.scale)
         object.visible = record.visible
         return { id:record.id,name:record.name,visible:record.visible,collider:record.collider,object,assetData:bytes,assetFileName:record.assetPath.split('/').pop() }
-      }))
-      dispose()
+      })) } finally { dispose() }
       let nextEnvironment: any = { ...project.environment, texture:undefined, sourceData:undefined, sourceFileName:undefined }
       if (project.environment.assetPath && archive[project.environment.assetPath]) {
         const bytes = archive[project.environment.assetPath], name = project.environment.assetPath.toLowerCase()
