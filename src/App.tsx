@@ -20,7 +20,8 @@ export default function App() {
   const setCollider = useEditor(s => s.setCollider), lights = useEditor(s => s.lights)
   const addLight = useEditor(s => s.addLight), updateLight = useEditor(s => s.updateLight)
   const environment = useEditor(s => s.environment), setEnvironment = useEditor(s => s.setEnvironment)
-  const select = useEditor(s => s.select), replaceProject = useEditor(s => s.replaceProject)\n  const hotspots = useEditor(s => s.hotspots), addHotspot = useEditor(s => s.addHotspot), updateHotspot = useEditor(s => s.updateHotspot), removeHotspot = useEditor(s => s.removeHotspot)
+  const select = useEditor(s => s.select), replaceProject = useEditor(s => s.replaceProject)
+  const hotspots = useEditor(s => s.hotspots), addHotspot = useEditor(s => s.addHotspot), updateHotspot = useEditor(s => s.updateHotspot), removeHotspot = useEditor(s => s.removeHotspot)
   const undo = useEditor(s => s.undo), redo = useEditor(s => s.redo)
   const canUndo = useEditor(s => s.canUndo), canRedo = useEditor(s => s.canRedo)
   const [tab,setTab] = useState<'scene'|'assets'>('scene'), [lightKind,setLightKind] = useState<LightKind>('point')
@@ -82,7 +83,14 @@ export default function App() {
     } catch (error) { console.error(error); setStatus('HDRI could not be loaded. Check that the file is a valid .hdr or .exr.') }
     finally { URL.revokeObjectURL(url); if (hdriInput.current) hdriInput.current.value = '' }
   }
-  function createHotspot() {\n    if (!selected) return\n    selected.object.updateWorldMatrix(true,false)\n    const center = new THREE.Box3().setFromObject(selected.object).getCenter(new THREE.Vector3())\n    addHotspot({id:uid(),objectId:selected.id,title:'Information point',description:'Add information about this space or feature.',action:'info',position:[center.x,center.y,center.z]})\n    setStatus('Interaction hotspot added')\n  }\n  function createLight() {
+  function createHotspot() {
+    if (!selected) return
+    selected.object.updateWorldMatrix(true,false)
+    const center = new THREE.Box3().setFromObject(selected.object).getCenter(new THREE.Vector3())
+    addHotspot({id:uid(),objectId:selected.id,title:'Information point',description:'Add information about this space or feature.',action:'info',position:[center.x,center.y,center.z]})
+    setStatus('Interaction hotspot added')
+  }
+  function createLight() {
     const light: LightRecord = { id:uid(), name:`${lightKind} Light`, kind:lightKind, color:'#fff1dc', intensity:lightKind==='ambient'?.5:2, position:[2,4,2], castShadow:!['ambient','hemisphere','rectArea'].includes(lightKind), width:4, height:3 }
     addLight(light)
     setStatus('Light added')

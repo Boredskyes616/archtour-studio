@@ -2,6 +2,7 @@ import type { Object3D, Texture } from 'three'
 
 export type LightKind = 'ambient' | 'hemisphere' | 'directional' | 'point' | 'spot' | 'rectArea'
 export type ColliderKind = 'box' | 'sphere' | 'capsule' | 'convexHull' | 'trimesh'
+export type HotspotAction = 'info' | 'url'
 
 export interface SceneItem {
   id: string
@@ -13,8 +14,17 @@ export interface SceneItem {
   collider?: { enabled: boolean; kind: ColliderKind; isStatic: boolean }
 }
 export interface LightRecord {
-  id: string; name: string; kind: LightKind; color: string; intensity: number
-  position: [number, number, number]; castShadow: boolean; distance?: number; angle?: number; width?: number; height?: number
+  id: string
+  name: string
+  kind: LightKind
+  color: string
+  intensity: number
+  position: [number, number, number]
+  castShadow: boolean
+  distance?: number
+  angle?: number
+  width?: number
+  height?: number
 }
 export interface EnvironmentSettings {
   name: string
@@ -25,9 +35,20 @@ export interface EnvironmentSettings {
   sourceData?: Uint8Array
   sourceFileName?: string
 }
-export type HotspotAction = 'info' | 'url'\nexport interface TourHotspot { id:string; objectId:string; title:string; description:string; action:HotspotAction; url?:string; position:[number,number,number] }\n\nexport interface ProjectDocument {
-  schemaVersion: 1; name: string
-  objects: Array<{ id: string; name: string; visible: boolean; collider?: SceneItem['collider'] }>
+export interface TourHotspot {
+  id: string
+  objectId: string
+  title: string
+  description: string
+  action: HotspotAction
+  url?: string
+  position: [number, number, number]
+}
+export interface ProjectDocument {
+  schemaVersion: 1 | 2
+  name: string
+  objects: Array<{ id: string; name: string; visible: boolean; collider?: SceneItem['collider']; assetPath?: string; transform?: {position:[number,number,number];quaternion:[number,number,number,number];scale:[number,number,number]} }>
   lights: LightRecord[]
-  environment: Omit<EnvironmentSettings, 'texture'>
+  hotspots?: TourHotspot[]
+  environment: Omit<EnvironmentSettings, 'texture' | 'sourceData' | 'sourceFileName'> & { assetPath?: string | null }
 }
