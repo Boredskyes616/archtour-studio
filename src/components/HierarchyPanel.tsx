@@ -61,6 +61,7 @@ export default function HierarchyPanel({addEntries,onImport,showPlayer,onToggleP
     }
     selectObjects([target]);selectionAnchor.current=target
   }
+  useEffect(()=>{if(selection?.type!=='object')selectionAnchor.current=null;else if(multiSelection.length===1)selectionAnchor.current={itemId:selection.itemId,nodeId:selection.nodeId}},[selection,multiSelection])
   const toggle=(id:string)=>setOpen(prev=>{const next=new Set(prev);next.has(id)?next.delete(id):next.add(id);return next})
   const beginRename=(target:ObjectTarget,name:string)=>{setRenaming(target);setRenameValue(name);setContext(null);requestAnimationFrame(()=>renameInput.current?.select())}
   const finishRename=(commit:boolean)=>{if(commit&&renaming)renameObject(renaming.itemId,renaming.nodeId,renameValue);setRenaming(null)}
