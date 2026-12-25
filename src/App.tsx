@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import * as THREE from 'three'
-import { Axis3d, Box, Camera, Download, FileUp, Focus, FolderOpen, Grid3x3, Keyboard, Layers, Lightbulb, Magnet, MapPin, MousePointer2, Move3d, PanelLeft, Play, Plus, Redo2, Rotate3d, Save, Scaling, Settings2, Sun, Undo2, UserRound } from 'lucide-react'
+import { Axis3d, Box, Camera, Download, FileUp, Focus, FolderOpen, Grid3x3, Keyboard, Layers, Lightbulb, Magnet, MapPin, MousePointer2, Move3d, PanelLeft, Play, Plus, Redo2, Rotate3d, Save, Scaling, Settings2, Sun, Undo2 } from 'lucide-react'
 import SceneViewport, { type CameraView, type Tool, type ViewportApi, type ViewportCameraMode } from './SceneViewport'
 import HierarchyPanel from './components/HierarchyPanel'
 import { usePlayerSpawn } from './usePlayerSpawn'
@@ -238,11 +238,13 @@ export default function App() {
           <Menu label={`Draw mode: ${DRAW_MODES.find(m => m[0]===drawMode)![1]}`} entries={DRAW_MODES.map(([id,label]): MenuEntry => ({ label, checked:drawMode===id, onSelect:() => setDrawMode(id) }))}><Layers size={15}/></Menu>
           <Menu label="Camera views" entries={VIEWS.map(([id,label,key]): MenuEntry => ({ label, shortcut:key || undefined, icon:id==='frame' ? <Focus size={13}/> : id==='spawn' ? <MapPin size={13}/> : <Camera size={13}/>, onSelect:() => view(id) }))}><Camera size={15}/></Menu>
           <span className="sep"/>
-          <IconButton label="Orbit / free-fly camera" active={cameraMode==='editor'} onClick={() => setCameraMode('editor')}>
-            <Camera size={16}/>
+          <IconButton className="mode-toggle" label="Orbit camera" active={cameraMode==='editor'} onClick={() => setCameraMode('editor')}>
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 8.5h18v11H3z"/><path d="m7 8.5 1.5-3h7l1.5 3"/><circle cx="12" cy="14" r="3.5"/></svg>
+            <span>Orbit</span>
           </IconButton>
-          <IconButton label="First-person mode" active={cameraMode==='preview'} onClick={() => setCameraMode('preview')}>
-            <UserRound size={16}/>
+          <IconButton className="mode-toggle" label="First-person mode" active={cameraMode==='preview'} onClick={() => setCameraMode('preview')}>
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="7" r="3.2"/><path d="M5 21v-1.5a7 7 0 0 1 14 0V21"/><path d="M8.5 13.8 12 16l3.5-2.2"/></svg>
+            <span>First person</span>
           </IconButton>
         </div>
         <div className="status" role="status" aria-live="polite"><span className={busy ? 'pulse' : ''}>{status}</span></div>
