@@ -343,6 +343,9 @@ function FirstPersonControls({ camera, enabled, playerObject, playerStart, setPl
   const physicsPlayer = useRef<ReturnType<typeof createPlayer> | null>(null)
   const physicsWorld = useRef<ReturnType<typeof buildWorld>['world'] | null>(null)
   const accumulator = useRef(0)
+  const playerStartRef = useRef(playerStart); playerStartRef.current = playerStart
+  const setPlayerStartRef = useRef(setPlayerStart); setPlayerStartRef.current = setPlayerStart
+  const spawnRef = useRef(spawn); spawnRef.current = spawn
   const beginInteraction = () => {
     if (editing.current) return
     editing.current = true
@@ -356,8 +359,9 @@ function FirstPersonControls({ camera, enabled, playerObject, playerStart, setPl
       const cameraPosition: [number,number,number] = [feet.x, feet.y + PLAYER.eyeHeight, feet.z]
       const direction = new THREE.Vector3(0,0,-1).applyQuaternion(camera.quaternion)
       const target = new THREE.Vector3(...cameraPosition).add(direction).toArray() as [number,number,number]
-      const cameraKey = (playerStart.cameraRoles ?? {firstPerson:'camera-a',thirdPerson:'camera-b'}).firstPerson === 'camera-a' ? 'cameraA' : 'cameraB'
-      setPlayerStart(current => {
+      const currentStart = playerStartRef.current
+      const cameraKey = (currentStart.cameraRoles ?? {firstPerson:'camera-a',thirdPerson:'camera-b'}).firstPerson === 'camera-a' ? 'cameraA' : 'cameraB'
+      setPlayerStartRef.current(current => {
         const defaults = current.cameras ?? {
           cameraA: { position: current.position, target: current.target, fov: 45 },
           cameraB: { position: [8,6,10] as [number,number,number], target: [0,1,0] as [number,number,number], fov: 45 },
@@ -419,9 +423,9 @@ function FirstPersonControls({ camera, enabled, playerObject, playerStart, setPl
       if (cancelled) return
       const built = buildWorld(colliderEntries)
       physicsWorld.current = built.world
-      const saved = playerStart.capsulePosition ?? playerStart.position
+      const saved = playerStartRef.current.capsulePosition ?? playerStartRef.current.position
       const fallbackFeet: [number,number,number] = [saved[0], saved[1] - PLAYER.eyeHeight, saved[2]]
-      const feet = spawn?.feet ?? fallbackFeet
+      const feet = spawnRef.current?.feet ?? fallbackFeet
       physicsPlayer.current = createPlayer(built.world, feet)
       playerObject.position.fromArray(feet)
       accumulator.current = 0
@@ -435,7 +439,7 @@ function FirstPersonControls({ camera, enabled, playerObject, playerStart, setPl
       physicsWorld.current?.free(); physicsWorld.current = null
       finishInteraction()
     }
-  }, [camera, enabled, gl, playerObject, playerStart, setPlayerStart, colliderEntries, spawn?.feet])
+  }, [camera, enabled, gl, playerObject, colliderEntries])
   useFrame((_, delta) => {
     if (!enabled || !playerObject || !physicsPlayer.current) return
     const pressed = keys.current
@@ -459,10 +463,8 @@ function FirstPersonControls({ camera, enabled, playerObject, playerStart, setPl
 }
 function SceneContents({tool,snap,drawMode,culling,showGrid,showAxes,playerStart,spawn,showPlayer,cameraMode,setPlayerStart,onReady}: ViewportProps) {
   const items = useEditor(s => s.items), lights = useEditor(s => s.lights)
-  const revision = useEditor(s => s.revision)
-  const colliderEntries = useMemo(() => collectColliderEntries(items), [items, revision])
+  const colliderEntries = useMemo(() => collectColliderEntries(items), [items])
   const selection = useEditor(s => s.selection)
-  useEditor(s => s.revision)
   const item = selection?.type === 'object' ? items.find(i => i.id === selection.itemId) : undefined
   const node = item && (selection?.type === 'object' && selection.nodeId ? item.object.getObjectByProperty('uuid', selection.nodeId) : item.object)
   const {beginEdit,endEdit} = useEditor.getState()
