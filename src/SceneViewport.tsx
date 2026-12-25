@@ -9,7 +9,7 @@ import { useEditor } from './store'
 import { applyCulling } from './culling'
 import { normalizeOpaqueBlendMaterials } from './gltf'
 import { createNormalizedDepthMaterial, updateNormalizedDepthMaterial } from './depth'
-import { buildWorld, colliderShape, collectColliderEntries, createPlayer, type ColliderEntry } from './physics'
+import { buildWorld, colliderShape, collectColliderEntries, createPlayer, resolveSpawn, type ColliderEntry } from './physics'
 import { PLAYER } from './player'
 import PlayerCapsule from './components/PlayerCapsule'
 import type { EditorSpawn } from './usePlayerSpawn'
@@ -425,9 +425,13 @@ function FirstPersonControls({ camera, enabled, playerObject, playerStart, setPl
       physicsWorld.current = built.world
       const saved = playerStartRef.current.capsulePosition ?? playerStartRef.current.position
       const fallbackFeet: [number,number,number] = [saved[0], saved[1] - PLAYER.eyeHeight, saved[2]]
-      const feet = spawnRef.current?.feet ?? fallbackFeet
-      physicsPlayer.current = createPlayer(built.world, feet)
+      // Resolve against the exact world used by the controller. Never start a gravity-driven
+      // capsule unless that world contains a usable floor beneath the configured spawn.
+      const resolved = resolveSpawn(built.world, built.count, saved)
+      const feet = resolved.feet ?? spawnRef.current?.feet ?? fallbackFeet
+      physicsPlayer.current = resolved.status === 'walk' ? createPlayer(built.world, feet) : null
       playerObject.position.fromArray(feet)
+      camera.position.set(feet[0], feet[1] + PLAYER.eyeHeight, feet[2])
       accumulator.current = 0
     })().catch(error => console.error('First-person physics initialization failed:', error))
     return () => {
@@ -441,21 +445,34 @@ function FirstPersonControls({ camera, enabled, playerObject, playerStart, setPl
     }
   }, [camera, enabled, gl, playerObject, colliderEntries])
   useFrame((_, delta) => {
-    if (!enabled || !playerObject || !physicsPlayer.current) return
+    if (!enabled || !playerObject) return
     const pressed = keys.current
     const forward = Number(pressed.has('w') || pressed.has('arrowup')) - Number(pressed.has('s') || pressed.has('arrowdown'))
     const strafe = Number(pressed.has('d') || pressed.has('arrowright')) - Number(pressed.has('a') || pressed.has('arrowleft'))
-    const x = -Math.sin(yaw.current) * forward + Math.cos(yaw.current) * strafe
-    const z = -Math.cos(yaw.current) * forward - Math.sin(yaw.current) * strafe
-    accumulator.current += Math.min(delta, 0.05)
-    while (accumulator.current >= PLAYER.fixedStep) {
-      physicsPlayer.current.step({ x, z, jump: jumpQueued.current })
+    let x = -Math.sin(yaw.current) * forward + Math.cos(yaw.current) * strafe
+    let z = -Math.cos(yaw.current) * forward - Math.sin(yaw.current) * strafe
+    if (physicsPlayer.current) {
+      accumulator.current += Math.min(delta, 0.05)
+      while (accumulator.current >= PLAYER.fixedStep) {
+        physicsPlayer.current.step({ x, z, jump: jumpQueued.current })
+        jumpQueued.current = false
+        accumulator.current -= PLAYER.fixedStep
+      }
+      const feet = physicsPlayer.current.feet()
+      playerObject.position.set(feet[0], feet[1], feet[2])
+    } else {
+      // No valid floor collider: retain a stable, collision-free first-person camera.
+      // This is preferable to silently applying gravity in an empty physics world.
+      const length = Math.hypot(x, z)
+      if (length > 1) { x /= length; z /= length }
+      const speed = PLAYER.walkSpeed * Math.min(delta, 0.05)
+      playerObject.position.x += x * speed
+      playerObject.position.z += z * speed
+      playerObject.position.y += (Number(pressed.has(' ')) - Number(pressed.has('shift'))) * speed
       jumpQueued.current = false
-      accumulator.current -= PLAYER.fixedStep
     }
-    const feet = physicsPlayer.current.feet()
-    playerObject.position.set(feet[0], feet[1], feet[2])
-    camera.position.set(feet[0], feet[1] + PLAYER.eyeHeight, feet[2])
+    const feet = playerObject.position
+    camera.position.set(feet.x, feet.y + PLAYER.eyeHeight, feet.z)
     camera.rotation.order = 'YXZ'
     camera.rotation.set(pitch.current, yaw.current, 0)
   })
