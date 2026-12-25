@@ -42,7 +42,7 @@ function Vector({ label, values, step, precision, onChange }: { label: string; v
 function ObjectInspector({ item, node, onCreateHotspot }: { item: SceneItem; node: THREE.Object3D; onCreateHotspot: InspectorProps['onCreateHotspot'] }) {
   const isRoot = node === item.object
   const hotspots = useEditor(s => s.hotspots).filter(h => h.objectId === item.id)
-  const { setNodeTransform, toggleVisibility, toggleNodeVisibility, setCollider, setNodeCollider, updateHotspot, removeHotspot, beginEdit, endEdit } = useEditor.getState()
+  const { setNodeTransform, toggleVisibility, toggleNodeVisibility, setNodeCollider, updateHotspot, removeHotspot, beginEdit, endEdit } = useEditor.getState()
   const r = node.rotation, deg = 180 / Math.PI
   return <>
     <Header icon={node.children.length ? <Component size={14}/> : <Box size={14}/>} title={isRoot ? item.name : nodeName(node)} kind={isRoot ? 'Model' : node.type}/>
