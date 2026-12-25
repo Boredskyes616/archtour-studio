@@ -164,7 +164,7 @@ const restore = (snapshot: EditorSnapshot, currentItems: SceneItem[]) => {
 }
 const differs = (before: EditorSnapshot, state: EditorState) => {
   const sameList = (a: number[], b: number[]) => a.length===b.length && a.every((v,i)=>Math.abs(v-b[i])<1e-6)
-  if (before.items.length!==state.items.length || before.items.some((item,i)=>item.id!==state.items[i]?.id || before.itemNames.get(item.id)!==state.items[i]?.name)) return true
+  if (before.items.length!==state.items.length || before.items.some((item,i)=>item.id!==state.items[i]?.id || before.itemNames.get(item.id)!==state.items[i]?.name || item.visible!==state.items[i]?.visible || JSON.stringify(item.collider)!==JSON.stringify(state.items[i]?.collider))) return true
   let currentNodeCount=0
   for (const item of state.items) item.object.traverse(()=>currentNodeCount++)
   if (currentNodeCount!==before.nodes.size) return true
@@ -172,7 +172,8 @@ const differs = (before: EditorSnapshot, state: EditorState) => {
     const now = readNode(node)
     if (now.visible !== saved.visible || now.name!==saved.name || JSON.stringify(now.collider)!==JSON.stringify(saved.collider) || now.parent!==saved.parent || now.childIndex!==saved.childIndex || !sameList(now.position,saved.position) || !sameList(now.quaternion,saved.quaternion) || !sameList(now.scale,saved.scale)) return true
   }
-  const env = (e: EnvironmentSettings) => JSON.stringify([e.name,e.backgroundVisible,e.intensity,e.rotation])
+  const env = (e: EnvironmentSettings) => JSON.stringify([e.name,e.backgroundVisible,e.intensity,e.rotation,e.sourceFileName])
+  if (before.environment.texture !== state.environment.texture || before.environment.sourceData !== state.environment.sourceData) return true
   for (const [mesh, saved] of before.materials) {
     const current = mesh.material
     if (Array.isArray(saved) !== Array.isArray(current)) return true
