@@ -78,6 +78,6 @@ function SceneContents() {
     <OrbitControls makeDefault/>
   </>
 }
-export default function SceneViewport() {
-  return <div className="viewport"><Canvas shadows camera={{position:[8,6,10],fov:45}} gl={{antialias:true,powerPreference:'high-performance'}}><SceneContents/></Canvas><div className="viewport-hint">Drag to orbit <span>·</span> Right-drag to pan <span>·</span> Scroll to zoom</div></div>
+export default function SceneViewport({onRendererReady}:{onRendererReady:(renderer:THREE.WebGLRenderer)=>void}) {
+  return <div className="viewport"><Canvas onCreated={({gl})=>onRendererReady(gl)} shadows camera={{position:[8,6,10],fov:45}} gl={{antialias:true,powerPreference:'high-performance'}}><SceneContents/></Canvas><div className="viewport-hint">Drag to orbit <span>·</span> Right-drag to pan <span>·</span> Scroll to zoom</div></div>
 }
