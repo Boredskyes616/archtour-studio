@@ -240,11 +240,9 @@ export default function App() {
           <span className="sep"/>
           <IconButton className="mode-toggle" label="Orbit camera" active={cameraMode==='editor'} onClick={() => setCameraMode('editor')}>
             <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 8.5h18v11H3z"/><path d="m7 8.5 1.5-3h7l1.5 3"/><circle cx="12" cy="14" r="3.5"/></svg>
-            <span>Orbit</span>
           </IconButton>
           <IconButton className="mode-toggle" label="First-person mode" active={cameraMode==='preview'} onClick={() => setCameraMode('preview')}>
             <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="7" r="3.2"/><path d="M5 21v-1.5a7 7 0 0 1 14 0V21"/><path d="M8.5 13.8 12 16l3.5-2.2"/></svg>
-            <span>First person</span>
           </IconButton>
         </div>
         <div className="status" role="status" aria-live="polite"><span className={busy ? 'pulse' : ''}>{status}</span></div>
