@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from 'react'
+import { useEffect, useMemo, type ReactNode } from 'react'
 import * as THREE from 'three'
 import type { ThreeEvent } from '@react-three/fiber'
 import { PLAYER, capsuleHalfHeight } from '../player'
@@ -31,7 +31,7 @@ function outlinePoints() {
 }
 
 /** Editor-only. It is not part of any imported model, so it never reaches project files or tours. */
-export default function PlayerCapsule({ feet, onObjectReady }: { feet: [number, number, number]; onObjectReady?: (object: THREE.Group | null) => void }) {
+export default function PlayerCapsule({ feet, onObjectReady, visible = true, children }: { feet: [number, number, number]; onObjectReady?: (object: THREE.Group | null) => void; visible?: boolean; children?: ReactNode }) {
   const selected = useEditor(s => s.selection?.type === 'spawn')
   const { body, outline, lines } = useMemo(() => {
     const body = new THREE.MeshBasicMaterial({ color: ACCENT, transparent: true, depthWrite: false, toneMapped: false })
@@ -45,10 +45,11 @@ export default function PlayerCapsule({ feet, onObjectReady }: { feet: [number, 
   body.opacity = selected ? .32 : .18
   lines.opacity = selected ? .9 : .45
   return <group ref={onObjectReady} position={feet}>
-    <mesh position={[0, PLAYER.height / 2, 0]} material={body} renderOrder={10}
+    {children}
+    <mesh visible={visible} position={[0, PLAYER.height / 2, 0]} material={body} renderOrder={10}
       onClick={(e: ThreeEvent<MouseEvent>) => { if (e.delta < 4) { e.stopPropagation(); useEditor.getState().select({ type: 'spawn' }) } }}>
       <capsuleGeometry args={[PLAYER.radius, capsuleHalfHeight * 2, 8, 32]}/>
     </mesh>
-    <lineSegments geometry={outline} material={lines} renderOrder={11} raycast={() => null}/>
+    <lineSegments visible={visible} geometry={outline} material={lines} renderOrder={11} raycast={() => null}/>
   </group>
 }
