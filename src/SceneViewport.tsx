@@ -1,6 +1,7 @@
 import { Canvas, type ThreeEvent, useFrame, useThree } from '@react-three/fiber'
 import { GizmoHelper, GizmoViewport, Grid, OrbitControls, TransformControls } from '@react-three/drei'
 import { Physics, RigidBody, CuboidCollider, BallCollider, CapsuleCollider, ConvexHullCollider, TrimeshCollider } from '@react-three/rapier'
+import RAPIER from '@dimforge/rapier3d-compat'
 import { Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { RectAreaLightUniformsLib } from 'three/addons/lights/RectAreaLightUniformsLib.js'
@@ -8,7 +9,7 @@ import { useEditor } from './store'
 import { applyCulling } from './culling'
 import { normalizeOpaqueBlendMaterials } from './gltf'
 import { createNormalizedDepthMaterial, updateNormalizedDepthMaterial } from './depth'
-import { colliderShape, collectColliderEntries, type ColliderEntry } from './physics'
+import { buildWorld, colliderShape, collectColliderEntries, createPlayer, type ColliderEntry } from './physics'
 import { PLAYER } from './player'
 import PlayerCapsule from './components/PlayerCapsule'
 import type { EditorSpawn } from './usePlayerSpawn'
@@ -322,20 +323,26 @@ interface ViewportProps {
   onRendererReady: (renderer: THREE.WebGLRenderer) => void
   onReady: (api: ViewportApi) => void
 }
-function FirstPersonControls({ camera, enabled, playerObject, playerStart, setPlayerStart }: {
+function FirstPersonControls({ camera, enabled, playerObject, playerStart, setPlayerStart, colliderEntries, spawn }: {
   camera: THREE.PerspectiveCamera
   enabled: boolean
   playerObject: THREE.Group | null
   playerStart: PlayerStart
   setPlayerStart: ViewportProps['setPlayerStart']
+  colliderEntries: ColliderEntry[]
+  spawn: EditorSpawn | null
 }) {
   const { gl } = useThree()
   const keys = useRef(new Set<string>())
   const dragging = useRef(false)
   const editing = useRef(false)
+  const jumpQueued = useRef(false)
   const lastPointer = useRef({ x:0, y:0 })
   const yaw = useRef(0)
   const pitch = useRef(0)
+  const physicsPlayer = useRef<ReturnType<typeof createPlayer> | null>(null)
+  const physicsWorld = useRef<ReturnType<typeof buildWorld>['world'] | null>(null)
+  const accumulator = useRef(0)
   const beginInteraction = () => {
     if (editing.current) return
     editing.current = true
@@ -361,24 +368,37 @@ function FirstPersonControls({ camera, enabled, playerObject, playerStart, setPl
     useEditor.getState().endEdit()
   }
   useEffect(() => {
-    if (!enabled || !playerObject) { keys.current.clear(); dragging.current = false; return }
+    if (!enabled || !playerObject) {
+      keys.current.clear(); dragging.current = false; jumpQueued.current = false
+      return
+    }
+    let cancelled = false
     const direction = new THREE.Vector3()
     camera.getWorldDirection(direction)
     yaw.current = Math.atan2(-direction.x, -direction.z)
     pitch.current = Math.asin(THREE.MathUtils.clamp(direction.y, -1, 1))
     const element = gl.domElement
-    const movementKeys = new Set(['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright'])
+    const movementKeys = new Set(['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright',' '])
     const onKeyDown = (event: KeyboardEvent) => {
       const key = event.key.toLowerCase()
       if (!movementKeys.has(key)) return
       if ((event.target as HTMLElement | null)?.closest('input,textarea,select,[contenteditable="true"]')) return
       event.preventDefault()
+      if (key === ' ') { beginInteraction(); jumpQueued.current = true; return }
       if (!keys.current.has(key)) beginInteraction()
       keys.current.add(key)
     }
-    const onKeyUp = (event: KeyboardEvent) => { keys.current.delete(event.key.toLowerCase()); if (keys.current.size === 0) finishInteraction() }
-    const onBlur = () => { keys.current.clear(); dragging.current = false; finishInteraction() }
-    const onPointerDown = (event: PointerEvent) => { if (event.button !== 0) return; beginInteraction(); dragging.current = true; lastPointer.current = { x:event.clientX, y:event.clientY }; event.preventDefault() }
+    const onKeyUp = (event: KeyboardEvent) => {
+      keys.current.delete(event.key.toLowerCase())
+      if (keys.current.size === 0 && !dragging.current) finishInteraction()
+    }
+    const onBlur = () => { keys.current.clear(); dragging.current = false; jumpQueued.current = false; finishInteraction() }
+    const onPointerDown = (event: PointerEvent) => {
+      if (event.button !== 0) return
+      beginInteraction(); dragging.current = true
+      lastPointer.current = { x:event.clientX, y:event.clientY }
+      event.preventDefault()
+    }
     const onPointerMove = (event: PointerEvent) => {
       if (!dragging.current) return
       const dx = event.clientX - lastPointer.current.x, dy = event.clientY - lastPointer.current.y
@@ -394,23 +414,44 @@ function FirstPersonControls({ camera, enabled, playerObject, playerStart, setPl
     window.addEventListener('pointermove', onPointerMove)
     window.addEventListener('pointerup', onPointerUp)
     window.addEventListener('pointercancel', onPointerUp)
+    void (async () => {
+      await RAPIER.init()
+      if (cancelled) return
+      const built = buildWorld(colliderEntries)
+      physicsWorld.current = built.world
+      const saved = playerStart.capsulePosition ?? playerStart.position
+      const fallbackFeet: [number,number,number] = [saved[0], saved[1] - PLAYER.eyeHeight, saved[2]]
+      const feet = spawn?.feet ?? fallbackFeet
+      physicsPlayer.current = createPlayer(built.world, feet)
+      playerObject.position.fromArray(feet)
+      accumulator.current = 0
+    })().catch(error => console.error('First-person physics initialization failed:', error))
     return () => {
+      cancelled = true
       window.removeEventListener('keydown', onKeyDown, true); window.removeEventListener('keyup', onKeyUp, true); window.removeEventListener('blur', onBlur)
       element.removeEventListener('pointerdown', onPointerDown); window.removeEventListener('pointermove', onPointerMove); window.removeEventListener('pointerup', onPointerUp); window.removeEventListener('pointercancel', onPointerUp)
-      keys.current.clear(); dragging.current = false; finishInteraction()
+      keys.current.clear(); dragging.current = false; jumpQueued.current = false
+      physicsPlayer.current = null
+      physicsWorld.current?.free(); physicsWorld.current = null
+      finishInteraction()
     }
-  }, [camera, enabled, gl, playerObject, playerStart, setPlayerStart])
+  }, [camera, enabled, gl, playerObject, playerStart, setPlayerStart, colliderEntries, spawn?.feet])
   useFrame((_, delta) => {
-    if (!enabled || !playerObject) return
+    if (!enabled || !playerObject || !physicsPlayer.current) return
     const pressed = keys.current
     const forward = Number(pressed.has('w') || pressed.has('arrowup')) - Number(pressed.has('s') || pressed.has('arrowdown'))
     const strafe = Number(pressed.has('d') || pressed.has('arrowright')) - Number(pressed.has('a') || pressed.has('arrowleft'))
-    if (forward || strafe) {
-      const speed = 4.5 * Math.min(delta, 0.05), length = Math.hypot(forward, strafe) || 1
-      playerObject.position.x += (-Math.sin(yaw.current) * forward + Math.cos(yaw.current) * strafe) / length * speed
-      playerObject.position.z += (-Math.cos(yaw.current) * forward - Math.sin(yaw.current) * strafe) / length * speed
+    const x = -Math.sin(yaw.current) * forward + Math.cos(yaw.current) * strafe
+    const z = -Math.cos(yaw.current) * forward - Math.sin(yaw.current) * strafe
+    accumulator.current += Math.min(delta, 0.05)
+    while (accumulator.current >= PLAYER.fixedStep) {
+      physicsPlayer.current.step({ x, z, jump: jumpQueued.current })
+      jumpQueued.current = false
+      accumulator.current -= PLAYER.fixedStep
     }
-    camera.position.set(playerObject.position.x, playerObject.position.y + PLAYER.eyeHeight, playerObject.position.z)
+    const feet = physicsPlayer.current.feet()
+    playerObject.position.set(feet[0], feet[1], feet[2])
+    camera.position.set(feet[0], feet[1] + PLAYER.eyeHeight, feet[2])
     camera.rotation.order = 'YXZ'
     camera.rotation.set(pitch.current, yaw.current, 0)
   })
@@ -418,7 +459,8 @@ function FirstPersonControls({ camera, enabled, playerObject, playerStart, setPl
 }
 function SceneContents({tool,snap,drawMode,culling,showGrid,showAxes,playerStart,spawn,showPlayer,cameraMode,setPlayerStart,onReady}: ViewportProps) {
   const items = useEditor(s => s.items), lights = useEditor(s => s.lights)
-  const colliderEntries = collectColliderEntries(items)
+  const revision = useEditor(s => s.revision)
+  const colliderEntries = useMemo(() => collectColliderEntries(items), [items, revision])
   const selection = useEditor(s => s.selection)
   useEditor(s => s.revision)
   const item = selection?.type === 'object' ? items.find(i => i.id === selection.itemId) : undefined
@@ -482,7 +524,7 @@ function SceneContents({tool,snap,drawMode,culling,showGrid,showAxes,playerStart
     <Physics gravity={[0,-PLAYER.gravity,0]} debug={colliderEntries.length>0}>{colliderEntries.map((entry,index)=><ColliderBody key={`${entry.root.uuid}:${index}`} entry={entry}/>)}</Physics>
     {node && <SelectionBounds object={node}/>}
     {node && node.parent && tool !== 'select' && <TransformControls key={node.uuid} object={node} mode={tool} size={.85} translationSnap={snap?0.25:undefined} rotationSnap={snap?Math.PI/12:undefined} scaleSnap={snap?0.1:undefined} onMouseDown={beginEdit} onMouseUp={endEdit}/>}
-    <FirstPersonControls camera={firstPersonCamera} enabled={cameraMode === 'preview'} playerObject={playerCapsuleObject} playerStart={playerStart} setPlayerStart={setPlayerStart}/>
+    <FirstPersonControls camera={firstPersonCamera} enabled={cameraMode === 'preview'} playerObject={playerCapsuleObject} playerStart={playerStart} setPlayerStart={setPlayerStart} colliderEntries={colliderEntries} spawn={spawn}/>
     <OrbitControls ref={orbitControlsRef} makeDefault camera={thirdPersonCamera} enabled={cameraMode === 'editor'} enableRotate enableZoom enablePan/>
     <CameraRig onReady={onReady} playerStart={playerStart} camera={thirdPersonCamera} controlsRef={orbitControlsRef} setPlayerStart={setPlayerStart}/>
     <GizmoHelper alignment="bottom-right" margin={[52,56]}>
