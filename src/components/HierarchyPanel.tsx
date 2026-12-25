@@ -82,9 +82,9 @@ export default function HierarchyPanel({addEntries,onImport,showPlayer,onToggleP
     contextEntries.push({label:contextNode.visible?'Hide':'Show',icon:contextNode.visible?<EyeOff size={13}/>:<Eye size={13}/>,onClick:()=>{if(context.nodeId)toggleNodeVisibility(contextNode);else toggleVisibility(context.itemId);closeContext()}})
     if(contextNode.children.length)contextEntries.push({label:open.has(contextNode.uuid)?'Collapse':'Expand',icon:<ChevronRight size={13}/>,onClick:()=>{setOpen(prev=>{const next=new Set(prev);if(next.has(contextNode.uuid))next.delete(contextNode.uuid);else next.add(contextNode.uuid);return next});closeContext()}})
     contextEntries.push({label:'Duplicate',icon:<Copy size={13}/>,onClick:()=>{duplicateObject(context.itemId,context.nodeId);closeContext()}})
-    if(context.nodeId&&contextNode.parent!==items.find(entry=>entry.id===context.itemId)?.object)contextEntries.push({label:'Move to model root',icon:<CornerDownRight size={13}/>,action:()=>{reparentObject(context.itemId,context.nodeId!,null);closeContext()}})
-    if(canParent&&selectedTarget)contextEntries.push({label:'Make child of selected mesh',icon:<CornerDownRight size={13}/>,action:()=>{reparentObject(context.itemId,context.nodeId!,selectedTarget.nodeId);closeContext()}})
-    contextEntries.push({label:'Delete',icon:<Trash2 size={13}/>,danger:true,action:()=>{const node=contextNode;if(window.confirm(node.children.length?`Delete "${node.name}" and its hierarchy?`:`Delete "${node.name}"?`))deleteObject(context.itemId,context.nodeId);closeContext()}})
+    if(context.nodeId&&contextNode.parent!==items.find(entry=>entry.id===context.itemId)?.object)contextEntries.push({label:'Move to model root',icon:<CornerDownRight size={13}/>,onClick:()=>{reparentObject(context.itemId,context.nodeId!,null);closeContext()}})
+    if(canParent&&selectedTarget)contextEntries.push({label:'Make child of selected mesh',icon:<CornerDownRight size={13}/>,onClick:()=>{reparentObject(context.itemId,context.nodeId!,selectedTarget.nodeId);closeContext()}})
+    contextEntries.push({label:'Delete',icon:<Trash2 size={13}/>,danger:true,onClick:()=>{const node=contextNode;if(window.confirm(node.children.length?`Delete "${node.name}" and its hierarchy?`:`Delete "${node.name}"?`))deleteObject(context.itemId,context.nodeId);closeContext()}})
   }
 
   return <aside className="panel left" aria-label="Scene hierarchy">
