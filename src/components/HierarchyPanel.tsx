@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode, type MouseEvent, type DragEvent } from 'react'
 import type * as THREE from 'three'
-import { Box, ChevronRight, Component, Copy, Eye, EyeOff, FileUp, Globe, Lightbulb, Plus, Search, Sun, Trash2, Pencil, CornerDownRight, Focus, UserRound, X } from 'lucide-react'
+import { Box, Camera, ChevronRight, Component, Copy, Eye, EyeOff, FileUp, Globe, Lightbulb, Plus, Search, Sun, Trash2, Pencil, CornerDownRight, Focus, UserRound, X } from 'lucide-react'
 import { useEditor } from '../store'
 import { nodeName } from '../visibility'
 import { IconButton } from '../ui/controls'
@@ -98,6 +98,8 @@ export default function HierarchyPanel({addEntries,onImport,showPlayer,onToggleP
     <div className="tree" role="tree">
       {shows('Scene settings')&&<TreeRow depth={0} name="Scene settings" icon={<Globe size={13}/>} selected={!selection} onSelect={()=>select(null)}/>}
       {shows('Player start')&&<TreeRow depth={0} name="Player start" icon={<UserRound size={13}/>} selected={selection?.type==='spawn'} onSelect={()=>select({type:'spawn'})} visible={showPlayer} onVisibility={onTogglePlayer}/>}
+      {shows('Camera A')&&<TreeRow depth={0} name="Camera A" icon={<Camera size={13}/>} selected={selection?.type==='camera'&&selection.id==='camera-a'} onSelect={()=>select({type:'camera',id:'camera-a'})}/>}
+      {shows('Camera B')&&<TreeRow depth={0} name="Camera B" icon={<Camera size={13}/>} selected={selection?.type==='camera'&&selection.id==='camera-b'} onSelect={()=>select({type:'camera',id:'camera-b'})}/>}
       {shownLights.map(light=><TreeRow key={light.id} depth={0} name={light.name} icon={light.kind==='directional'?<Sun size={13}/>:<Lightbulb size={13}/>} selected={selection?.type==='light'&&selection.id===light.id} onSelect={()=>select({type:'light',id:light.id})}/>)}
       {shownItems.length>0&&<div className="tree-divider"/>}
       {shownItems.map(item=>{const target={itemId:item.id,nodeId:null},expanded=matches?true:open.has(item.object.uuid),expandable=item.object.children.length>0,editing=renaming?.itemId===item.id&&renaming.nodeId===null
