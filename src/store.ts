@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import * as THREE from 'three'
 import type { Object3D } from 'three'
 import type { SceneItem, LightRecord, EnvironmentSettings, ColliderKind, TourHotspot } from './types'
 import type { PlayerStart } from './projectIO'
@@ -23,6 +24,8 @@ interface EditorSnapshot {
   hotspots: TourHotspot[]
   playerStart: PlayerStart
   nodes: Map<Object3D, NodeState>
+  materials: Map<THREE.Mesh, THREE.Material | THREE.Material[]>
+  materialValues: Map<THREE.Material, Record<string, unknown>>
 }
 export type Selection =
   | { type: 'object'; itemId: string; nodeId: string | null }
@@ -83,8 +86,26 @@ const readNode = (node: Object3D): NodeState => ({
 const copyPlayerStart = (value: PlayerStart): PlayerStart => ({...value,position:[...value.position],target:[...value.target],capsulePosition:value.capsulePosition?[...value.capsulePosition]:undefined,cameraRoles:value.cameraRoles?{...value.cameraRoles}:undefined,cameras:value.cameras?{cameraA:{...value.cameras.cameraA,position:[...value.cameras.cameraA.position],target:[...value.cameras.cameraA.target]},cameraB:{...value.cameras.cameraB,position:[...value.cameras.cameraB.position],target:[...value.cameras.cameraB.target]}}:undefined})
 const capture = (state: Pick<EditorState,'items'|'lights'|'environment'|'hotspots'|'playerStart'>): EditorSnapshot => {
   const nodes = new Map<Object3D, NodeState>()
-  for (const item of state.items) item.object.traverse(node => nodes.set(node, readNode(node)))
-  return {items:[...state.items],itemNames:new Map(state.items.map(item=>[item.id,item.name])),lights:copyLights(state.lights),environment:{...state.environment},hotspots:copyHotspots(state.hotspots),playerStart:copyPlayerStart(state.playerStart),nodes}
+  const materials = new Map<THREE.Mesh, THREE.Material | THREE.Material[]>()
+  const materialValues = new Map<THREE.Material, Record<string, unknown>>()
+  const materialKeys = ['color','roughness','metalness','opacity','transparent','wireframe'] as const
+  for (const item of state.items) item.object.traverse(node => {
+    nodes.set(node, readNode(node))
+    const mesh = node as THREE.Mesh
+    if (!mesh.isMesh) return
+    const assigned = Array.isArray(mesh.material) ? [...mesh.material] : mesh.material
+    materials.set(mesh, assigned)
+    for (const material of Array.isArray(assigned) ? assigned : [assigned]) {
+      if (materialValues.has(material)) continue
+      const values: Record<string, unknown> = {}
+      for (const key of materialKeys) {
+        const value = (material as unknown as Record<string, unknown>)[key]
+        if (value !== undefined) values[key] = value instanceof THREE.Color ? value.clone() : value
+      }
+      materialValues.set(material, values)
+    }
+  })
+  return {items:[...state.items],itemNames:new Map(state.items.map(item=>[item.id,item.name])),lights:copyLights(state.lights),environment:{...state.environment},hotspots:copyHotspots(state.hotspots),playerStart:copyPlayerStart(state.playerStart),nodes,materials,materialValues}
 }
 const restore = (snapshot: EditorSnapshot, currentItems: SceneItem[]) => {
   const savedNodes = new Set(snapshot.nodes.keys())
@@ -93,6 +114,15 @@ const restore = (snapshot: EditorSnapshot, currentItems: SceneItem[]) => {
     item.object.traverse(node=>{if(!savedNodes.has(node))extras.push(node)})
     extras.forEach(node=>node.removeFromParent())
     if (!snapshot.items.some(saved=>saved.id===item.id)) item.object.removeFromParent()
+  }
+  for (const [mesh, assigned] of snapshot.materials) mesh.material = Array.isArray(assigned) ? [...assigned] : assigned
+  for (const [material, values] of snapshot.materialValues) {
+    for (const [key, value] of Object.entries(values)) {
+      const current = (material as unknown as Record<string, unknown>)[key]
+      ;(material as unknown as Record<string, unknown>)[key] = value instanceof THREE.Color ? value.clone() : value
+      if (key === 'color' && current instanceof THREE.Color) current.copy(value as THREE.Color)
+    }
+    material.needsUpdate = true
   }
   // Restore nested relationships before transforms. Roots are reattached by the scene renderer.
   for (const [node, saved] of snapshot.nodes) {
@@ -134,6 +164,23 @@ const differs = (before: EditorSnapshot, state: EditorState) => {
     if (now.visible !== saved.visible || now.name!==saved.name || JSON.stringify(now.collider)!==JSON.stringify(saved.collider) || now.parent!==saved.parent || now.childIndex!==saved.childIndex || !sameList(now.position,saved.position) || !sameList(now.quaternion,saved.quaternion) || !sameList(now.scale,saved.scale)) return true
   }
   const env = (e: EnvironmentSettings) => JSON.stringify([e.name,e.backgroundVisible,e.intensity,e.rotation])
+  for (const [mesh, saved] of before.materials) {
+    const current = mesh.material
+    if (Array.isArray(saved) !== Array.isArray(current)) return true
+    if (Array.isArray(saved) && Array.isArray(current)) {
+      if (saved.length !== current.length || saved.some((material, index) => material !== current[index])) return true
+    } else if (saved !== current) return true
+  }
+  for (const [material, saved] of before.materialValues) {
+    const current: Record<string, unknown> = {}
+    for (const key of Object.keys(saved)) {
+      const value = (material as unknown as Record<string, unknown>)[key]
+      current[key] = value instanceof THREE.Color ? value.toArray() : value
+    }
+    const previous: Record<string, unknown> = {}
+    for (const [key, value] of Object.entries(saved)) previous[key] = value instanceof THREE.Color ? value.toArray() : value
+    if (JSON.stringify(current) !== JSON.stringify(previous)) return true
+  }
   return JSON.stringify(before.lights) !== JSON.stringify(state.lights)
     || JSON.stringify(before.hotspots) !== JSON.stringify(state.hotspots)
     || JSON.stringify(before.playerStart) !== JSON.stringify(state.playerStart)
