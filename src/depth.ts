@@ -23,11 +23,12 @@ export function createNormalizedDepthMaterial() {
     shader.fragmentShader = shader.fragmentShader.replace(output, `
       float archViewZ = (archNear * archFar) / ((archFar - archNear) * fragCoordZ - archFar);
       float archPerspectiveDepth = clamp((-archViewZ - archNear) / max(archFar - archNear, 0.0001), 0.0, 1.0);
-      float archDepth = mix(archPerspectiveDepth, fragCoordZ, archOrthographic);
+      float archDepth = pow(clamp(mix(archPerspectiveDepth, fragCoordZ, archOrthographic), 0.0, 1.0), 0.35);
       gl_FragColor = vec4(vec3(1.0 - archDepth), opacity);
     `)
     material.userData.archtourDepthShader = shader as DepthShader
     material.userData.archtourDepthPatchApplied = shader.fragmentShader.includes('archPerspectiveDepth')
+    if (!material.userData.archtourDepthPatchApplied) console.warn('ArchTour depth shader patch did not match the active Three.js depth shader; raw depth output remains active.')
   }
   material.customProgramCacheKey = () => 'archtour-normalized-depth-v1'
   return material
