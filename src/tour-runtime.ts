@@ -125,7 +125,6 @@ async function startWalking(colliders:ColliderEntry[]){
   if(!spawn.feet){world.free();return false}
   player=createPlayer(world,spawn.feet)
   currentFeet.fromArray(spawn.feet);previousFeet.copy(currentFeet)
-  const eyePosition=new THREE.Vector3(spawn.feet[0],spawn.feet[1]+PLAYER.eyeHeight,spawn.feet[2])
   // In walking mode the camera is owned by the physics character, not by the
   // editor's free camera position. Keep only the saved look direction; carrying
   // the editor camera's positional offset makes the visitor appear to fly away.
