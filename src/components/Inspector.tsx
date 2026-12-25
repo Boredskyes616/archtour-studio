@@ -28,6 +28,16 @@ export interface InspectorProps {
   onCreateHotspot: (item: SceneItem, node: THREE.Object3D) => void
 }
 
+function EditScope({ children }: { children: React.ReactNode }) {
+  return <div
+    onFocusCapture={() => useEditor.getState().beginEdit()}
+    onBlurCapture={event => {
+      const next = event.relatedTarget as Node | null
+      if (!next || !event.currentTarget.contains(next)) useEditor.getState().endEdit()
+    }}
+  >{children}</div>
+}
+
 function Header({ icon, title, kind }: { icon: React.ReactNode; title: string; kind: string }) {
   return <div className="inspector-head">{icon}<strong title={title}>{title}</strong><span>{kind}</span></div>
 }
@@ -42,7 +52,7 @@ function Vector({ label, values, step, precision, onChange }: { label: string; v
 function ObjectInspector({ item, node, onCreateHotspot }: { item: SceneItem; node: THREE.Object3D; onCreateHotspot: InspectorProps['onCreateHotspot'] }) {
   const isRoot = node === item.object
   const hotspots = useEditor(s => s.hotspots).filter(h => h.objectId === item.id)
-  const { setNodeTransform, toggleVisibility, toggleNodeVisibility, setNodeCollider, updateHotspot, removeHotspot, beginEdit, endEdit } = useEditor.getState()
+  const { setNodeTransform, toggleVisibility, toggleNodeVisibility, setNodeCollider, updateHotspot, removeHotspot } = useEditor.getState()
   const r = node.rotation, deg = 180 / Math.PI
   return <>
     <Header icon={node.children.length ? <Component size={14}/> : <Box size={14}/>} title={isRoot ? item.name : nodeName(node)} kind={isRoot ? 'Model' : node.type}/>
@@ -66,10 +76,10 @@ function ObjectInspector({ item, node, onCreateHotspot }: { item: SceneItem; nod
       <Section key={hotspots.length ? "some" : "none"} title="Hotspots" meta={hotspots.length} defaultOpen={hotspots.length > 0}
         action={<IconButton label="Add hotspot at object center" onClick={() => onCreateHotspot(item, node)}><Plus size={14}/></IconButton>}>
         {!hotspots.length && <p className="hint">Visitor-facing info or link markers.</p>}
-        {hotspots.map(h => <div className="group" key={h.id} onFocus={beginEdit} onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) endEdit() }}>
+        {hotspots.map(h => <div className="group" key={h.id}>
           <div className="group-head">
             <input className="input" aria-label="Marker title" value={h.title} onChange={e => updateHotspot(h.id, { title: e.target.value })}/>
-            <IconButton label="Remove hotspot" onClick={() => { endEdit(); removeHotspot(h.id) }}><Trash2 size={13}/></IconButton>
+            <IconButton label="Remove hotspot" onClick={() => removeHotspot(h.id)}><Trash2 size={13}/></IconButton>
           </div>
           <textarea className="input" aria-label="Description" rows={3} value={h.description} onChange={e => updateHotspot(h.id, { description: e.target.value })}/>
           <Select<TourHotspot['action']> label="Hotspot action" value={h.action} options={[['info','Show information'],['url','Open external link']]} onChange={action => updateHotspot(h.id, { action })}/>
@@ -188,5 +198,5 @@ export default function Inspector(props: InspectorProps) {
     const node = item && (selection.nodeId ? item.object.getObjectByProperty('uuid', selection.nodeId) : item.object)
     if (item && node) body = <ObjectInspector key={node.uuid} item={item} node={node} onCreateHotspot={props.onCreateHotspot}/>
   }
-  return <aside className="panel right" aria-label="Inspector">{body}</aside>
+  return <aside className="panel right" aria-label="Inspector"><EditScope>{body}</EditScope></aside>
 }
